@@ -62,6 +62,7 @@ import ma.credit360.modules.dossier.infrastructure.persistence.repository.Workfl
 import ma.credit360.modules.simulation.infrastructure.persistence.entity.CreditSimulationEntity;
 import ma.credit360.modules.simulation.infrastructure.persistence.repository.CreditSimulationRepository;
 import ma.credit360.modules.simulation.application.CreditSimulationService;
+import ma.credit360.modules.credit.application.GuaranteeService;
 import ma.credit360.modules.admin.infrastructure.persistence.entity.FinancialAuthorizationEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -94,6 +95,7 @@ public class DossierService {
     private final AuditService audit;
     private final UploadContentValidator uploadValidator;
     private final PrivateFileStorage storage;
+    private final GuaranteeService guarantees;
 
     public DossierService(CreditApplicationRepository applications, ApplicationRequirementRepository requirements,
             ApplicationStatusHistoryRepository statusHistory, ApplicationAnalysisRepository analyses,
@@ -105,7 +107,7 @@ public class DossierService {
             CreditSimulationRepository simulations, CreditSimulationService simulationService,
             ClientService clients, UserRepository users,
             EffectivePermissionService permissions, AuditService audit, UploadContentValidator uploadValidator,
-            PrivateFileStorage storage) {
+            PrivateFileStorage storage, GuaranteeService guarantees) {
         this.applications = applications; this.requirements = requirements; this.statusHistory = statusHistory;
         this.analyses = analyses; this.complements = complements; this.complementRequirements = complementRequirements;
         this.decisions = decisions;
@@ -115,6 +117,7 @@ public class DossierService {
         this.simulationService = simulationService;
         this.clients = clients; this.users = users; this.permissions = permissions; this.audit = audit;
         this.uploadValidator = uploadValidator; this.storage = storage;
+        this.guarantees = guarantees;
     }
 
     @Transactional
@@ -142,6 +145,7 @@ public class DossierService {
                 simulation.getMonthlyCharges(), product.getLabel(), product.getFamilyCode(), product.getAnnualRate(),
                 product.getMinAmount(), product.getMaxAmount(), product.getMinDurationMonths(),
                 product.getMaxDurationMonths(), product.getVersion(), now));
+        if (!request.guarantees().isEmpty()) guarantees.proposeAtCreation(actorId, application.getId(), request.guarantees());
         List<ApplicationRequirementEntity> snapshots = documentCatalog
                 .findByProductCodeAndActiveTrueOrderByDisplayOrderAscIdAsc(productCode).stream()
                 .map(doc -> new ApplicationRequirementEntity(application.getId(), productCode, doc.getId(),
@@ -507,7 +511,7 @@ public class DossierService {
         boolean analysisReady = "EN_ATTENTE_DECISION".equals(application.getStatusCode())
                 && analyses.findFirstByApplicationIdOrderByRevisionNumberDesc(application.getId())
                     .map(item -> item.isCompleted() && item.isEligible()).orElse(false);
-        String targetRole = analysisReady
+        String targetRole = analysisReady && !currentCanAuthorize
                 ? escalationRole(requiredAmount,
                         current == null || !current.isCanValidate() ? BigDecimal.ZERO : current.getMaxAmount()) : null;
         String reason = !analysisReady ? "Le dossier n'est pas prêt pour une décision."
@@ -567,6 +571,10 @@ public class DossierService {
         if ("REFUS".equals(type) && (request.reason() == null || request.reason().isBlank())) {
             throw new DossierException(HttpStatus.BAD_REQUEST, "DECISION_REASON_REQUIRED", "Un motif est obligatoire pour refuser le dossier.");
         }
+        if (!"VALIDATION".equals(type) && !request.requiredGuarantees().isEmpty()) {
+            throw new DossierException(HttpStatus.BAD_REQUEST, "GUARANTEES_REQUIRE_VALIDATION",
+                    "Les garanties exigées doivent être rattachées à une décision de validation.");
+        }
         ApplicationDecisionEntity decision = decisions.saveAndFlush(new ApplicationDecisionEntity(application.getId(),
                 application.getCreatedByUserId(), latest.getId(), actorId, type,
                 request.reason() == null ? null : normalizeOptional(request.reason()),
@@ -575,6 +583,11 @@ public class DossierService {
                 "VALIDATION".equals(type) ? request.approvedAnnualRate() : null, snapshotAmount, at));
         String newStatus = "VALIDATION".equals(type) ? "ACCEPTE" : "REFUSE";
         application.decide(newStatus, at); applications.saveAndFlush(application);
+        for (DecisionRequest.RequiredGuarantee requiredGuarantee : request.requiredGuarantees()) {
+            guarantees.require(actorId, actor.getRole().getRoleCode(), requiredGuarantee.guaranteeId(),
+                    new ma.credit360.modules.credit.api.dto.GuaranteeRequirementRequest(
+                            decision.getId(), requiredGuarantee.securedAmount()));
+        }
         statusHistory.save(new ApplicationStatusHistoryEntity(application.getId(), actorId,
                 "EN_ATTENTE_DECISION", newStatus, "DECISION_" + type, at));
         audit.recordAdministrative(actorId, "APPLICATION_DECISION_" + type, "CREDIT_APPLICATION", reference, "{}");

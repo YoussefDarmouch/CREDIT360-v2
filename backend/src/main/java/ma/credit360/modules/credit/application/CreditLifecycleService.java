@@ -68,6 +68,7 @@ public class CreditLifecycleService {
     private final boolean localDemoEnabled;
     private final String mailFrom;
     private final String clientSignatureUrl;
+    private final GuaranteeService guarantees;
 
     public CreditLifecycleService(JdbcTemplate jdbc, CreditApplicationRepository applications,
             StoredFileRepository storedFiles, PrivateFileStorage storage, ContractPdfGenerator pdf,
@@ -78,13 +79,15 @@ public class CreditLifecycleService {
             @Value("${credit360.security.jwt-secret-base64}") String jwtSecret,
             @Value("${credit360.signatures.demo-mode:false}") boolean localDemoEnabled,
             @Value("${credit360.mail.from:}") String mailFrom,
-            @Value("${credit360.signatures.client-confirmation-url:http://localhost:4200/signature/client}") String clientSignatureUrl) {
+            @Value("${credit360.signatures.client-confirmation-url:http://localhost:4200/signature/client}") String clientSignatureUrl,
+            GuaranteeService guarantees) {
         this.jdbc = jdbc; this.applications = applications; this.storedFiles = storedFiles;
         this.storage = storage; this.pdf = pdf; this.users = users;
         this.financialAuthorizations = financialAuthorizations; this.permissions = permissions;
         this.audit = audit; this.mail = mail; this.demoOtpMailbox = demoOtpMailbox; this.environment = environment;
         this.jwtKey = Base64.getDecoder().decode(jwtSecret); this.localDemoEnabled = localDemoEnabled;
         this.mailFrom = mailFrom; this.clientSignatureUrl = clientSignatureUrl;
+        this.guarantees = guarantees;
     }
 
     @Transactional
@@ -268,6 +271,7 @@ public class CreditLifecycleService {
         Boolean keyUsed = jdbc.queryForObject("SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.disbursement_operations WHERE idempotency_key=?) THEN 1 ELSE 0 END", Boolean.class, idempotencyKey);
         if (Boolean.TRUE.equals(keyUsed)) throw conflict("IDEMPOTENCY_KEY_ALREADY_USED", "Cette clé d'idempotence est déjà associée à une autre opération.");
         if (!"SIGNE".equals(app.getStatusCode())) throw conflict("TRIPARTITE_SIGNATURES_REQUIRED", "La mise en place requiert trois signatures valides du contrat courant.");
+        guarantees.assertRequiredGuaranteesConstituted(app.getId());
         Long doc = currentDocumentId(app.getId());
         if (doc == null || jdbc.queryForObject("SELECT COUNT(DISTINCT signer_type) FROM dbo.digital_signatures WHERE document_id=? AND document_sha256=?", Integer.class, doc, documentHash(doc)) != 3)
             throw conflict("TRIPARTITE_SIGNATURES_REQUIRED", "La mise en place requiert trois signatures valides du contrat courant.");
@@ -280,6 +284,7 @@ public class CreditLifecycleService {
         String creditReference = "CRD-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
         Long creditId = jdbc.queryForObject("INSERT dbo.credits(reference,application_id,principal_amount,annual_rate,duration_months,monthly_payment,outstanding_principal,disbursed_on,status_code) OUTPUT INSERTED.id VALUES(?,?,?,?,?,?,?,?,'ACTIF')",
                 Long.class, creditReference, app.getId(), terms.amount(), terms.annualRate(), terms.duration(), monthly, terms.amount(), today);
+        guarantees.attachRequiredToCredit(actorId, app.getId(), creditId);
         createInstallments(creditId, terms.amount(), terms.annualRate(), terms.duration(), monthly, today);
         app.markImplemented(OffsetDateTime.now(ZoneOffset.UTC)); applications.saveAndFlush(app);
         jdbc.update("INSERT dbo.application_status_history(application_id,actor_user_id,old_status,new_status,action_code) VALUES(?,?,N'SIGNE',N'MIS_EN_PLACE',N'DEMO_DISBURSEMENT_CONFIRMED')", app.getId(), actorId);

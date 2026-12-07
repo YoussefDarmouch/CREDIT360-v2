@@ -152,10 +152,13 @@ interface AllocationInput { principalAmount: number | null; interestAmount: numb
           @for (r of releases; track r.id) {
             <article class="row"><div><strong>{{ r.reference }} · {{ r.creditReference }}</strong><p>{{ r.status }}</p><small>{{ r.reason }}</small></div>
               <div class="action">
+                @if(r.triggerSource==='CLOTURE_SYSTEME'){<p class="hint">Suivi ouvert automatiquement à la clôture du crédit.</p>}
                 @if (r.certificateAvailable && auth.hasPermission('UC-072')) { <button class="secondary" type="button" (click)="downloadCertificate(r)">Consulter le certificat</button> }
                 @if (r.status === 'EN_ATTENTE' && canResponsibleOrAdmin && auth.hasPermission('UC-051')) { <label>Motif de validation<input #releaseApprove required placeholder="Saisir le motif"></label><button [disabled]="!releaseApprove.value.trim()" (click)="decideRelease(r, true, releaseApprove.value)">Valider</button> }
                 @if (r.status === 'EN_ATTENTE' && canResponsibleOrAdmin && auth.hasPermission('UC-052')) { <label>Motif du refus<input #releaseRefuse required placeholder="Saisir le motif"></label><button class="danger" [disabled]="!releaseRefuse.value.trim()" (click)="decideRelease(r, false, releaseRefuse.value)">Refuser</button> }
                 @if (r.status === 'VALIDEE' && canResponsibleOrAdmin && auth.hasPermission('UC-053')) { <button (click)="deliver(r)">Délivrer le certificat</button> }
+                @if(r.status==='DELIVREE'){<p>Certificat délivré le {{r.deliveredAt | date:'short'}} · délai {{releaseDelayDays(r)}} jour(s). Radiation externe : {{r.radiationStatus==='CONFIRMEE'?'confirmée':'non renseignée'}} @if(r.radiationReference){· {{r.radiationReference}} · {{r.radiationOn}}}</p>}
+                @if(r.status==='DELIVREE'&&canResponsibleOrAdmin&&auth.hasPermission('UC-078')&&r.radiationStatus!=='CONFIRMEE'){<label>Référence de radiation<input [name]="'radiationRef'+r.id" [(ngModel)]="radiationReferences[r.id]" maxlength="150"></label><label>Date de radiation<input [name]="'radiationDate'+r.id" type="date" [(ngModel)]="radiationDates[r.id]"></label><label>Justificatif PDF/JPG/PNG<input [name]="'radiationFile'+r.id" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" (change)="selectRadiationFile(r,$event)"></label><button class="secondary" [disabled]="!radiationReferences[r.id]?.trim()||!radiationDates[r.id]||!radiationFiles[r.id]||loading" (click)="recordRadiation(r)">Enregistrer la radiation externe</button>}
               </div>
             </article>
           }
@@ -275,6 +278,9 @@ export class PostDisbursementPageComponent implements OnInit {
   selectedCollateralId: number | null = null;
   releaseReason = '';
   releaseDecisionReasons: Record<string, string> = {};
+  radiationReferences: Record<number,string> = {};
+  radiationDates: Record<number,string> = {};
+  radiationFiles: Record<number,File|undefined> = {};
 
   insuranceCredits: InsuranceCreditOption[] = [];
   insuranceTypes: InsuranceTypeOption[] = [];
@@ -436,6 +442,9 @@ export class PostDisbursementPageComponent implements OnInit {
     this.run(this.api.decideRelease(value.reference, approve, reason.trim()), 'Décision de mainlevée enregistrée.');
   }
   deliver(value: ReleaseRequest): void { if (!this.canResponsibleOrAdmin || !this.auth.hasPermission('UC-053')) return; this.run(this.api.deliverRelease(value.reference), 'Certificat de mainlevée délivré.'); }
+  selectRadiationFile(value:ReleaseRequest,event:Event):void{this.radiationFiles[value.id]=(event.target as HTMLInputElement).files?.[0];}
+  recordRadiation(value:ReleaseRequest):void{const file=this.radiationFiles[value.id];const reference=this.radiationReferences[value.id]?.trim();const date=this.radiationDates[value.id];if(!file||!reference||!date||!this.auth.hasPermission('UC-078'))return;this.run(this.api.recordRadiation(value.reference,reference,date,file),'Suivi de radiation externe enregistré.');}
+  releaseDelayDays(value:ReleaseRequest):number{const start=new Date(value.createdAt).getTime();const end=value.deliveredAt?new Date(value.deliveredAt).getTime():Date.now();return Math.max(0,Math.floor((end-start)/86400000));}
   downloadCertificate(value: ReleaseRequest): void {
     if (!value.certificateAvailable || !this.auth.hasPermission('UC-072')) return;
     this.api.releaseCertificate(value.reference).subscribe({ next: blob => {

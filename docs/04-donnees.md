@@ -73,3 +73,9 @@ Par décision utilisateur, `credit_products.annual_rate` contient un pourcentage
 ### CIN client — PHASE 05.2
 
 `national_id` est saisie manuellement pour chaque personne physique; aucun générateur applicatif ne produit la CIN d'un client. V002 fixe `NVARCHAR(40)`, `ClientEntity` et les DTO appliquent la même limite, et le formulaire impose une saisie requise de 40 caractères maximum. Le backend retire les espaces extérieurs, normalise en majuscules, valide les contraintes d'entrée et vérifie l'unicité via `national_id_normalized`; la contrainte SQL reste l'autorité finale contre la concurrence. `clients.id` est le seul identifiant généré. Les CIN artificielles n'existent que dans les fixtures automatisées.
+
+### Garanties — modèle logique PFE (V021)
+
+`credit_applications 1—N application_guarantees`; chaque garantie proposée peut recevoir plusieurs `guarantee_assessments`, `guarantee_documents` et lignes `guarantee_history`. Une décision de validation relie zéro ou plusieurs garanties exigées via `decision_required_guarantees`; une garantie ne possède qu'une confirmation dans `guarantee_constitutions`. À la mise en place, chaque garantie exigée et confirmée devient une seule ligne `collaterals` liée au crédit créé. Le capital du crédit reste distinct de `estimated_asset_value` et de `secured_amount`.
+
+Les colonnes historiques ajoutées à `collaterals` restent nullables. La migration ne devine ni type, ni valeur, ni document pour les garanties anciennes. L'état constitué décrit uniquement la confirmation documentaire PFE et ne vaut pas vérification juridique. `release_requests` suit séparément la demande, le certificat délivré et, le cas échéant, les éléments de radiation externe.

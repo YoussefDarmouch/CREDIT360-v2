@@ -32,11 +32,15 @@ import { CreditProduct, SimulationApiService, SimulationRecord } from '../../cor
         </label>
       </div>
       @if (selectedSimulation; as simulation) { <div class="summary"><strong>{{ simulation.productLabel }}</strong><span>Capital : {{ simulation.principalAmount }} MAD</span><span>Durée : {{ simulation.durationMonths }} mois</span><span>Taux annuel nominal : {{ simulation.annualRate }} %</span><span>Mensualité indicative : {{ simulation.monthlyPayment }} MAD</span></div> }
+      <section class="guarantees"><div><h2>Garanties proposées (facultatif)</h2><p>La décision financière déterminera si une garantie est exigée.</p></div>
+        @for (item of guarantees; track $index; let i = $index) { <div class="guarantee-row"><label>Type<select [name]="'guaranteeType'+i" [(ngModel)]="item.type"><option value="HYPOTHEQUE">Hypothèque</option><option value="GAGE">Gage</option></select></label><label>Désignation du bien<input [name]="'guaranteeDesignation'+i" [(ngModel)]="item.designation" maxlength="1000" required></label><button class="secondary" type="button" (click)="removeGuarantee(i)">Retirer</button></div> }
+        <button class="secondary" type="button" (click)="addGuarantee()" [disabled]="guarantees.length>=20">Ajouter une garantie</button>
+      </section>
       <div class="actions"><a class="secondary" routerLink="/dossiers">Annuler</a><button class="primary" type="submit" [disabled]="saving || !canCreate">{{ saving ? 'Création…' : 'Créer le brouillon' }}</button></div></form></section>
     }
   `,
   styles: [`
-    :host{display:block}.heading{margin-bottom:1rem}.heading h1{margin:.3rem 0;color:var(--color-navy)}.heading p:last-child{margin:0;color:var(--color-secondary)}.eyebrow{margin:0;color:var(--color-primary);font-size:.7rem;font-weight:800;letter-spacing:.1em}.panel{padding:clamp(1rem,2vw,1.5rem);border:1px solid var(--color-border);border-radius:.85rem;background:var(--color-surface);box-shadow:0 8px 26px #10203f0d}.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:1rem}.form-grid label{display:grid;gap:.4rem;color:var(--color-secondary);font-size:.84rem;font-weight:650}.form-grid select{min-height:2.7rem;padding:.5rem;border:1px solid var(--color-border);border-radius:.5rem;background:white;font:inherit}.form-grid small{font-weight:400;color:var(--color-muted)}.summary{display:flex;flex-wrap:wrap;gap:.55rem 1rem;margin-top:1.2rem;padding:1rem;border-radius:.65rem;background:#f8fafc;color:var(--color-secondary);font-size:.82rem}.summary strong{width:100%;color:var(--color-navy)}.actions{display:flex;justify-content:flex-end;gap:.6rem;margin-top:1.2rem}.primary,.secondary{padding:.68rem .95rem;border-radius:.5rem;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}.primary{border:1px solid var(--color-primary);background:var(--color-primary);color:white}.primary:disabled{opacity:.55}.secondary{border:1px solid var(--color-border);background:white;color:var(--color-text)}.notice{padding:.8rem;border-radius:.5rem;margin-bottom:1rem}.notice.error{background:var(--color-danger-light);color:var(--color-danger)}.state{text-align:center;color:var(--color-muted);padding:1.3rem}
+    :host{display:block}.heading{margin-bottom:1rem}.heading h1{margin:.3rem 0;color:var(--color-navy)}.heading p:last-child{margin:0;color:var(--color-secondary)}.eyebrow{margin:0;color:var(--color-primary);font-size:.7rem;font-weight:800;letter-spacing:.1em}.panel{padding:clamp(1rem,2vw,1.5rem);border:1px solid var(--color-border);border-radius:.85rem;background:var(--color-surface);box-shadow:0 8px 26px #10203f0d}.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:1rem}.form-grid label,.guarantee-row label{display:grid;gap:.4rem;color:var(--color-secondary);font-size:.84rem;font-weight:650}.form-grid select,.guarantee-row select,.guarantee-row input{min-height:2.7rem;padding:.5rem;border:1px solid var(--color-border);border-radius:.5rem;background:white;font:inherit}.form-grid small{font-weight:400;color:var(--color-muted)}.summary{display:flex;flex-wrap:wrap;gap:.55rem 1rem;margin-top:1.2rem;padding:1rem;border-radius:.65rem;background:#f8fafc;color:var(--color-secondary);font-size:.82rem}.summary strong{width:100%;color:var(--color-navy)}.guarantees{margin-top:1.2rem;padding:1rem;border:1px solid var(--color-border);border-radius:.7rem}.guarantees h2{margin:0;color:var(--color-navy);font-size:1rem}.guarantees p{margin:.3rem 0 .8rem;color:var(--color-secondary);font-size:.8rem}.guarantee-row{display:grid;grid-template-columns:minmax(10rem,.7fr) minmax(14rem,1.5fr) auto;gap:.8rem;align-items:end;margin:.7rem 0}.actions{display:flex;justify-content:flex-end;gap:.6rem;margin-top:1.2rem}.primary,.secondary{padding:.68rem .95rem;border-radius:.5rem;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}.primary{border:1px solid var(--color-primary);background:var(--color-primary);color:white}.primary:disabled{opacity:.55}.secondary{border:1px solid var(--color-border);background:white;color:var(--color-text)}.notice{padding:.8rem;border-radius:.5rem;margin-bottom:1rem}.notice.error{background:var(--color-danger-light);color:var(--color-danger)}.state{text-align:center;color:var(--color-muted);padding:1.3rem}@media(max-width:650px){.guarantee-row{grid-template-columns:1fr}}
   `],
 })
 export class NewApplicationComponent implements OnInit {
@@ -52,6 +56,7 @@ export class NewApplicationComponent implements OnInit {
   loading = true;
   saving = false;
   error = '';
+  guarantees: { type: 'HYPOTHEQUE' | 'GAGE'; designation: string }[] = [];
 
   get compatibleSimulations(): SimulationRecord[] {
     if (this.clientId === null) return [];
@@ -72,12 +77,14 @@ export class NewApplicationComponent implements OnInit {
     this.simulationsApi.history(0, 100).subscribe({ next: page => { this.simulations = page.content; done(); }, error: err => { this.error = this.message(err, 'Les simulations enregistrées n’ont pas pu être chargées.'); done(); } });
   }
   create(): void {
-    if (!this.canCreate || this.clientId === null || this.simulationId === null) return;
+    if (!this.canCreate || this.clientId === null || this.simulationId === null || this.guarantees.some(g=>!g.designation.trim())) return;
     this.error = ''; this.saving = true;
-    this.dossiersApi.create(this.clientId, this.simulationId).subscribe({ next: dossier => {
+    this.dossiersApi.create(this.clientId, this.simulationId, this.guarantees.map(g=>({...g,designation:g.designation.trim()}))).subscribe({ next: dossier => {
       this.saving = false; void this.router.navigate(['/dossiers', dossier.reference]);
     }, error: err => { this.saving = false; this.error = this.message(err, 'Le brouillon n’a pas pu être créé.'); } });
   }
+  addGuarantee(): void { if(this.guarantees.length<20) this.guarantees.push({type:'HYPOTHEQUE',designation:''}); }
+  removeGuarantee(index:number): void { this.guarantees.splice(index,1); }
   private message(error: unknown, fallback: string): string {
     return error instanceof HttpErrorResponse && typeof error.error?.message === 'string' ? error.error.message : fallback;
   }

@@ -23,6 +23,7 @@ import { CreditPortfolioComponent } from './features/dossiers/credit-portfolio.c
 import { ClientSignatureComponent } from './features/dossiers/client-signature.component';
 import { PostDisbursementPageComponent } from './features/dossiers/post-disbursement-page.component';
 import { InsuranceRatesPageComponent } from './features/admin/insurance-rates-page.component';
+import { GuaranteesPageComponent } from './features/dossiers/guarantees-page.component';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', component: RootRedirectComponent, canActivate: [homeRedirectGuard] },
@@ -59,6 +60,10 @@ export const routes: Routes = [
     {path:'mainlevees',permission:'UC-050',section:'mainlevees',roles:['conseiller','responsable']},
     {path:'assurances',permission:'UC-071',section:'assurances',roles:['conseiller','analyste','responsable']},
   ] as const).map(item=>({path:item.path,component:ClientLayoutComponent,canActivate:[authGuard,permissionGuard],data:{permission:item.permission,roles:[...item.roles,'administrateur']},children:[{path:'',pathMatch:'full' as const,component:PostDisbursementPageComponent,data:{section:item.section}}]})),
+  {
+    path: 'dossiers/:reference/garanties', component: ClientLayoutComponent, canActivate: [authGuard, permissionGuard],
+    data: { permission: 'UC-077', roles: ['conseiller', 'analyste', 'responsable', 'administrateur'] }, children: [{ path: '', pathMatch: 'full', component: GuaranteesPageComponent }],
+  },
   {
     path: 'dossiers/:reference', component: ClientLayoutComponent, canActivate: [authGuard, permissionGuard],
     data: { permission: 'UC-013', roles: ['conseiller', 'analyste', 'responsable', 'administrateur'] }, children: [{ path: '', pathMatch: 'full', component: DossiersPageComponent }],

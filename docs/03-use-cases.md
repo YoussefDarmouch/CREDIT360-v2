@@ -992,3 +992,15 @@ Le certificat n'est accessible qu'après sa disponibilité et dans le périmètr
 
 ### Matrice de séparation stricte — décision utilisateur
 La création/modification commerciale de clients est réservée à CONSEILLER/ADMINISTRATEUR (UC-007/009); les mutations commerciales des dossiers (UC-011/014/015/016/018/019/026) sont réservées au CONSEILLER. Les simulations restent consultables par tous, leur création étant limitée au CONSEILLER/ADMINISTRATEUR. Les droits de contrat/signature et post-octroi suivent `docs/09-roles-pages-permissions.md`; le backend impose à la fois rôle, permission effective, périmètre, état et habilitation.
+# Garanties — choix de conception PFE validés
+
+| UC | Action | Rôles | Règles essentielles |
+|---|---|---|---|
+| UC-073 | Proposer/modifier une garantie de dossier | CONSEILLER | HYPOTHEQUE ou GAGE; modification seulement pendant constitution du dossier; pièces dédiées privées. |
+| UC-074 | Évaluer une garantie | ANALYSTE, RESPONSABLE, ADMINISTRATEUR selon permission effective | Évaluation append-only : valeur estimée en MAD, date, observations et justificatifs associés. Aucune conclusion juridique automatisée. |
+| UC-075 | Exiger une garantie dans une décision | ANALYSTE, RESPONSABLE, ADMINISTRATEUR sous habilitation financière | Relier l’exigence à une décision de validation et enregistrer le montant garanti fixé par le décideur habilité. |
+| UC-076 | Confirmer documentairement la constitution | RESPONSABLE | Permission dédiée; référence, date d’inscription et justificatif requis; confirmation documentaire sans certification juridique. |
+| UC-077 | Consulter garanties, documents et historique | Les quatre rôles selon périmètre | Le CONSEILLER reste dans ses dossiers; autres accès soumis à permissions et périmètres. |
+| UC-078 | Enregistrer le suivi d’une radiation externe | RESPONSABLE, ADMINISTRATEUR selon permission effective | Après émission du certificat : référence, date et justificatif; aucune formalité externe exécutée par le PFE. |
+
+Une garantie n’est jamais obligatoire du seul fait du produit. La mise en place est refusée si une décision l’exige et si la confirmation documentaire manque. La clôture ouvre un suivi de mainlevée idempotent par garantie active; un suivi manuel déjà existant est réutilisé. Le demandeur système est l’acteur ayant clôturé, ce qui conserve l’interdiction d’auto-validation.

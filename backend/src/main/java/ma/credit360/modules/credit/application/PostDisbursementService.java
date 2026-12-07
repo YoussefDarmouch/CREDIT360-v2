@@ -160,6 +160,7 @@ public class PostDisbursementService {
         if (changed != 1) throw conflict("CREDIT_CHANGED", "Le crédit a changé; rechargez les données puis réessayez.");
         jdbc.update("UPDATE dbo.credit_applications SET status_code=N'SOLDE',updated_at=? WHERE id=? AND status_code=N'MIS_EN_PLACE'", now(), credit.applicationId());
         jdbc.update("INSERT dbo.application_status_history(application_id,actor_user_id,old_status,new_status,action_code) VALUES(?,?,N'MIS_EN_PLACE',N'SOLDE',N'CREDIT_CLOSED')", credit.applicationId(), actorId);
+        openAutomaticReleaseTracking(actorId,credit.id());
         audit.recordAdministrative(actorId, "CREDIT_CLOSED", "CREDIT", reference, "{\"outstandingPrincipal\":0}");
         return new CloseCreditDto(reference, "SOLDE", ZERO);
     }
@@ -290,6 +291,8 @@ public class PostDisbursementService {
         if(!"SOLDE".equals(collateral.creditStatus())) throw conflict("CREDIT_NOT_SETTLED","Une mainlevée requiert un crédit soldé.");
         Integer active=jdbc.queryForObject("SELECT COUNT(*) FROM dbo.collaterals WHERE id=? AND status_code=N'ACTIVE'",Integer.class,collateral.id());
         if(active==null||active==0) throw conflict("COLLATERAL_NOT_ACTIVE","La garantie n'est pas active.");
+        Long existing=jdbc.query("SELECT TOP(1) id FROM dbo.release_requests WITH(UPDLOCK,HOLDLOCK) WHERE collateral_id=? AND status_code IN(N'EN_ATTENTE',N'VALIDEE') ORDER BY id",rs->rs.next()?rs.getLong(1):null,collateral.id());
+        if(existing!=null) return releaseById(existing);
         String reference="REL-"+UUID.randomUUID().toString().replace("-","").substring(0,16).toUpperCase();
         Long id=jdbc.queryForObject("INSERT dbo.release_requests(reference,collateral_id,requested_by_user_id,reason) OUTPUT INSERTED.id VALUES(?,?,?,?)",Long.class,reference,collateral.id(),actorId,request.reason().trim());
         audit.recordAdministrative(actorId,"RELEASE_REQUESTED","RELEASE_REQUEST",reference,"{\"creditReference\":\""+safeJson(collateral.creditReference())+"\"}");
@@ -331,6 +334,23 @@ public class PostDisbursementService {
         if(changed!=1) throw conflict("RELEASE_CHANGED","La demande a changé; rechargez les données puis réessayez.");
         jdbc.update("UPDATE dbo.collaterals SET status_code=N'LIBEREE' WHERE id=? AND status_code=N'ACTIVE'",row.collateralId());
         audit.recordAdministrative(actorId,"RELEASE_DELIVERED","RELEASE_REQUEST",reference,"{\"creditReference\":\""+safeJson(collateral.creditReference())+"\"}");
+        return releaseById(row.id());
+    }
+
+    @Transactional
+    public ReleaseDto recordExternalRadiation(long actorId,String reference,String radiationReference,LocalDate radiationDate,MultipartFile evidence) {
+        require(actorId,"UC-078");
+        if(radiationReference==null||radiationReference.isBlank()||radiationReference.length()>150||radiationDate==null||evidence==null||evidence.isEmpty()) throw bad("RADIATION_DETAILS_REQUIRED","La référence, la date et le justificatif de radiation sont obligatoires.");
+        ReleaseRow row=lockRelease(reference);
+        if(!"DELIVREE".equals(row.status())) throw conflict("RELEASE_CERTIFICATE_REQUIRED","La radiation externe ne peut être suivie qu'après émission du certificat.");
+        if("CONFIRMEE".equals(jdbc.queryForObject("SELECT radiation_status FROM dbo.release_requests WHERE id=?",String.class,row.id()))) throw conflict("RADIATION_ALREADY_RECORDED","Une radiation est déjà enregistrée.");
+        try {
+            VerifiedUpload verified=uploadValidator.validate(evidence.getOriginalFilename(),evidence.getBytes());
+            var stored=storage.store(verified); storedFiles.saveAndFlush(stored.metadata());
+            int changed=jdbc.update("UPDATE dbo.release_requests SET radiation_status=N'CONFIRMEE',radiation_reference=?,radiation_on=?,radiation_proof_file_id=? WHERE id=? AND status_code=N'DELIVREE' AND radiation_status<>N'CONFIRMEE'",radiationReference.trim(),radiationDate,stored.metadata().getId(),row.id());
+            if(changed!=1) throw conflict("RADIATION_CHANGED","Le suivi de radiation a changé; rechargez les données.");
+        } catch(java.io.IOException ex) { throw bad("RADIATION_PROOF_INVALID","Le justificatif de radiation n'a pas pu être lu."); }
+        audit.recordAdministrative(actorId,"EXTERNAL_GUARANTEE_RADIATION_RECORDED","RELEASE_REQUEST",reference,"{\"radiationDate\":\""+radiationDate+"\"}");
         return releaseById(row.id());
     }
 
@@ -569,6 +589,7 @@ public class PostDisbursementService {
         int settled=jdbc.update("UPDATE dbo.credits SET outstanding_principal=0,status_code=N'SOLDE' WHERE id=? AND outstanding_principal=? AND status_code=N'ACTIF'",old.id(),old.outstanding());
         if(settled!=1) throw conflict("TOP_UP_OLD_CREDIT_CHANGED","L'ancien crédit a changé pendant l'opération.");
         jdbc.update("UPDATE dbo.credit_applications SET status_code=N'SOLDE',updated_at=? WHERE id=? AND status_code=N'MIS_EN_PLACE'",now(),old.applicationId());
+        openAutomaticReleaseTracking(actorId,old.id());
         jdbc.update("INSERT dbo.application_status_history(application_id,actor_user_id,old_status,new_status,action_code) VALUES(?,?,N'MIS_EN_PLACE',N'SOLDE',N'TOP_UP_SETTLEMENT')",old.applicationId(),actorId);
         CreditDto newCredit=lifecycle.putInPlace(actorId,false,row.newApplicationReference(),"TOPUP-"+row.reference());
         int completed=jdbc.update("UPDATE dbo.top_up_requests SET status_code=N'EXECUTEE' WHERE id=? AND status_code=N'VALIDEE'",row.id());
@@ -606,8 +627,18 @@ public class PostDisbursementService {
         if(row==null) throw notFound("RELEASE_NOT_FOUND","Demande de mainlevée introuvable."); return row;
     }
     private ReleaseDto releaseById(long id) {
-        return jdbc.query("SELECT r.id,r.reference,r.collateral_id,c.reference,r.status_code,r.reason,CONVERT(varchar(40),r.created_at,127),CONVERT(varchar(40),r.decided_at,127),CASE WHEN r.certificate_file_id IS NULL THEN 0 ELSE 1 END FROM dbo.release_requests r JOIN dbo.collaterals col ON col.id=r.collateral_id JOIN dbo.credits c ON c.id=col.credit_id WHERE r.id=?",
-                rs->{if(!rs.next()) throw notFound("RELEASE_NOT_FOUND","Demande de mainlevée introuvable."); return new ReleaseDto(rs.getLong(1),rs.getString(2),rs.getLong(3),rs.getString(4),rs.getString(5),rs.getString(6),parseOffset(rs.getString(7)),rs.getString(8)==null?null:parseOffset(rs.getString(8)),rs.getBoolean(9));},id);
+        return jdbc.query("SELECT r.id,r.reference,r.collateral_id,c.reference,r.status_code,r.reason,CONVERT(varchar(40),r.created_at,127),CONVERT(varchar(40),r.decided_at,127),CASE WHEN r.certificate_file_id IS NULL THEN 0 ELSE 1 END,CONVERT(varchar(40),r.delivered_at,127),r.trigger_source,r.radiation_status,r.radiation_reference,r.radiation_on FROM dbo.release_requests r JOIN dbo.collaterals col ON col.id=r.collateral_id JOIN dbo.credits c ON c.id=col.credit_id WHERE r.id=?",
+                rs->{if(!rs.next()) throw notFound("RELEASE_NOT_FOUND","Demande de mainlevée introuvable."); return new ReleaseDto(rs.getLong(1),rs.getString(2),rs.getLong(3),rs.getString(4),rs.getString(5),rs.getString(6),parseOffset(rs.getString(7)),rs.getString(8)==null?null:parseOffset(rs.getString(8)),rs.getBoolean(9),rs.getString(10)==null?null:parseOffset(rs.getString(10)),rs.getString(11),rs.getString(12),rs.getString(13),rs.getObject(14)==null?null:rs.getObject(14,LocalDate.class));},id);
+    }
+    private void openAutomaticReleaseTracking(long actorId,long creditId) {
+        List<Long> collateralIds=jdbc.query("SELECT id FROM dbo.collaterals WHERE credit_id=? AND status_code=N'ACTIVE' ORDER BY id",(rs,n)->rs.getLong(1),creditId);
+        for(Long collateralId:collateralIds) {
+            Integer exists=jdbc.queryForObject("SELECT COUNT(*) FROM dbo.release_requests WITH(UPDLOCK,HOLDLOCK) WHERE collateral_id=?",Integer.class,collateralId);
+            if(exists!=null&&exists>0) continue; // A manually opened request is reused; never create a duplicate.
+            String reference="REL-"+UUID.randomUUID().toString().replace("-","").substring(0,16).toUpperCase();
+            jdbc.update("INSERT dbo.release_requests(reference,collateral_id,requested_by_user_id,reason,trigger_source) VALUES(?,?,?,N'Suivi ouvert automatiquement après clôture du crédit.',N'CLOTURE_SYSTEME')",reference,collateralId,actorId);
+            audit.recordAdministrative(actorId,"RELEASE_TRACKING_OPENED_AFTER_SETTLEMENT","RELEASE_REQUEST",reference,"{\"creditId\":"+creditId+"}");
+        }
     }
     static boolean canPhysicallyDeleteInsuranceRate(boolean usedByInsurance) {
         return !usedByInsurance;

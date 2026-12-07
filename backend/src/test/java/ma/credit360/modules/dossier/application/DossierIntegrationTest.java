@@ -15,6 +15,10 @@ import ma.credit360.modules.client.api.dto.CreateClientRequest;
 import ma.credit360.modules.client.application.ClientService;
 import ma.credit360.modules.credit.application.CreditLifecycleService;
 import ma.credit360.modules.credit.application.PostDisbursementService;
+import ma.credit360.modules.credit.application.GuaranteeService;
+import ma.credit360.modules.credit.api.dto.GuaranteeAssessmentRequest;
+import ma.credit360.modules.credit.api.dto.GuaranteeConstitutionRequest;
+import ma.credit360.modules.credit.api.dto.GuaranteeRequirementRequest;
 import ma.credit360.modules.credit.application.LocalDemoOtpMailbox;
 import ma.credit360.modules.credit.api.dto.OtpChallengeDto;
 import ma.credit360.modules.credit.api.dto.RecordRepaymentRequest;
@@ -69,6 +73,7 @@ class DossierIntegrationTest {
     @Autowired DossierService dossiers;
     @Autowired CreditLifecycleService creditLifecycle;
     @Autowired PostDisbursementService postDisbursement;
+    @Autowired GuaranteeService guarantees;
     @Autowired LocalDemoOtpMailbox demoOtpMailbox;
     @Autowired ObjectMapper objectMapper;
     @Autowired WorkflowNotificationRepository notifications;
@@ -110,6 +115,132 @@ class DossierIntegrationTest {
                         exception -> assertThat(exception.getCode()).isEqualTo("APPLICATION_INCOMPLETE"));
         assertThat(jdbc.queryForObject("SELECT status_code FROM dbo.credit_applications WHERE id=?", String.class, draft.id()))
                 .isEqualTo("A_COMPLETER");
+    }
+
+    @Test
+    void requiredGuaranteeBlocksPlacementUntilResponsibleConfirmsDocumentsThenLinksToCreditOnce() {
+        Long analyst=createAnalyst(); Long outsiderAnalyst=createAnalyst(); Long responsible=createRoleUser("RESPONSABLE");
+        var request=new CreateApplicationRequest(clientId,createSimulation().id(),java.util.List.of(
+                new CreateApplicationRequest.ProposedGuarantee("HYPOTHEQUE","Bien immobilier de démonstration")));
+        var draft=dossiers.create(counselor,true,request);
+        Long guaranteeId=jdbc.queryForObject("SELECT id FROM dbo.application_guarantees WHERE application_id=?",Long.class,draft.id());
+        assertThat(jdbc.queryForObject("SELECT proposed_by_user_id FROM dbo.application_guarantees WHERE id=?",Long.class,guaranteeId)).isEqualTo(counselor);
+        assertThatThrownBy(()->guarantees.assess(counselor,"CONSEILLER",guaranteeId,new GuaranteeAssessmentRequest(new BigDecimal("1.00"),LocalDate.now(),null),null))
+                .isInstanceOfSatisfying(DossierException.class,e->assertThat(e.getCode()).isEqualTo("PERMISSION_DENIED"));
+        for(var requirement:draft.requirements().stream().filter(r->r.required()).toList()) {
+            draft=dossiers.upload(counselor,true,draft.reference(),draft.version(),requirement.id(),new MockMultipartFile("file","piece.pdf","application/pdf","%PDF-1.7\nfixture\n%%EOF".getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
+        }
+        var submitted=dossiers.submit(counselor,true,draft.reference(),draft.version());
+        var assigned=dossiers.takeCharge(analyst,submitted.reference(),submitted.version());
+        assertThatThrownBy(()->guarantees.list(outsiderAnalyst,false,assigned.reference()))
+                .isInstanceOfSatisfying(DossierException.class,e->assertThat(e.getCode()).isEqualTo("ANALYSIS_NOT_ASSIGNED_TO_USER"));
+        assertThatThrownBy(()->guarantees.assess(outsiderAnalyst,"ANALYSTE",guaranteeId,new GuaranteeAssessmentRequest(new BigDecimal("250000.00"),LocalDate.now(),null),null))
+                .isInstanceOfSatisfying(DossierException.class,e->assertThat(e.getCode()).isEqualTo("ANALYSIS_NOT_ASSIGNED_TO_USER"));
+        assertThatThrownBy(()->guarantees.assess(analyst,"ANALYSTE",guaranteeId,new GuaranteeAssessmentRequest(new BigDecimal("250000.00"),LocalDate.now(),null),null))
+                .isInstanceOfSatisfying(DossierException.class,e->assertThat(e.getCode()).isEqualTo("GUARANTEE_ASSESSMENT_EVIDENCE_REQUIRED"));
+        var evaluationProof=guarantees.uploadDocument(analyst,"ANALYSTE",guaranteeId,"EVALUATION",
+                new MockMultipartFile("file","evaluation.pdf","application/pdf","%PDF-1.7\nevaluation\n%%EOF".getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
+        guarantees.assess(analyst,"ANALYSTE",guaranteeId,new GuaranteeAssessmentRequest(new BigDecimal("250000.00"),LocalDate.now(),"Evaluation demonstration"),null);
+        assertThatThrownBy(()->guarantees.downloadDocument(outsiderAnalyst,"ANALYSTE",false,assigned.reference(),UUID.fromString(evaluationProof.fileId())))
+                .isInstanceOfSatisfying(DossierException.class,e->assertThat(e.getCode()).isEqualTo("ANALYSIS_NOT_ASSIGNED_TO_USER"));
+        var analysis=dossiers.saveAnalysis(analyst,false,assigned.reference(),assigned.version(),new AnalysisRequest(null));
+        var pending=dossiers.completeAnalysis(analyst,false,assigned.reference(),analysis.version());
+        var accepted=dossiers.decide(analyst,pending.reference(),pending.version(),"VALIDATION",new DecisionRequest(new BigDecimal("100000.00"),36,new BigDecimal("5.500000"),null));
+        var decision=accepted.decisions().getLast();
+        var required=guarantees.require(analyst,"ANALYSTE",guaranteeId,new GuaranteeRequirementRequest(decision.id(),new BigDecimal("120000.00")));
+        assertThat(required.required()).isTrue();
+        assertThatThrownBy(()->guarantees.assertRequiredGuaranteesConstituted(accepted.id()))
+                .isInstanceOfSatisfying(DossierException.class,e->assertThat(e.getCode()).isEqualTo("REQUIRED_GUARANTEES_NOT_CONSTITUTED"));
+
+        var proof=guarantees.uploadDocument(responsible,"RESPONSABLE",guaranteeId,"CONSTITUTION",
+                new MockMultipartFile("file","inscription.pdf","application/pdf","%PDF-1.7\nproof\n%%EOF".getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
+        assertThatThrownBy(()->guarantees.confirmConstitution(analyst,"ANALYSTE",guaranteeId,new GuaranteeConstitutionRequest("REF-INSCRIPTION-TEST",LocalDate.now(),UUID.fromString(proof.fileId()))))
+                .isInstanceOfSatisfying(DossierException.class,e->assertThat(e.getCode()).isEqualTo("PERMISSION_DENIED"));
+        guarantees.confirmConstitution(responsible,"RESPONSABLE",guaranteeId,new GuaranteeConstitutionRequest("REF-INSCRIPTION-TEST",LocalDate.now(),UUID.fromString(proof.fileId())));
+        guarantees.assertRequiredGuaranteesConstituted(accepted.id());
+        var credit=insertCredit(accepted.id(),accepted.reference(),"ACTIF",new BigDecimal("100000.00"),new BigDecimal("100000.00"),java.util.List.of(new InstallmentFixture(1,LocalDate.now().plusMonths(1),new BigDecimal("100000.00"),new BigDecimal("500.00"))));
+        guarantees.attachRequiredToCredit(responsible,accepted.id(),credit.creditId());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.collaterals WHERE credit_id=? AND application_guarantee_id=? AND secured_amount=?",Integer.class,credit.creditId(),guaranteeId,new BigDecimal("120000.00"))).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT status_code FROM dbo.application_guarantees WHERE id=?",String.class,guaranteeId)).isEqualTo("RATTACHEE_AU_CREDIT");
+    }
+
+    @Test
+    void financialDecisionRejectsAnIneligibleRequiredGuarantee() {
+        Long analyst = createAnalyst();
+        var submitted = submitCompleteDraft(counselor, new BigDecimal("100000.00"), 36,
+                new BigDecimal("10000.00"), new BigDecimal("500.00"), java.util.List.of(
+                        new CreateApplicationRequest.ProposedGuarantee("HYPOTHEQUE", "Bien immobilier évalué"),
+                        new CreateApplicationRequest.ProposedGuarantee("GAGE", "Véhicule non évalué")));
+        var assigned = dossiers.takeCharge(analyst, submitted.reference(), submitted.version());
+        var guaranteeIds = jdbc.query("SELECT id FROM dbo.application_guarantees WHERE application_id=? ORDER BY id",
+                (rs, row) -> rs.getLong(1), submitted.id());
+        guarantees.uploadDocument(analyst, "ANALYSTE", guaranteeIds.getFirst(), "EVALUATION",
+                new MockMultipartFile("file", "evaluation.pdf", "application/pdf",
+                        "%PDF-1.7\nevaluation\n%%EOF".getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
+        guarantees.assess(analyst, "ANALYSTE", guaranteeIds.getFirst(),
+                new GuaranteeAssessmentRequest(new BigDecimal("250000.00"), LocalDate.now(), "Valeur constatée"), null);
+        var analyzed = dossiers.saveAnalysis(analyst, false, submitted.reference(), assigned.version(), new AnalysisRequest(null));
+        var pending = dossiers.completeAnalysis(analyst, false, submitted.reference(), analyzed.version());
+        var selected = new DecisionRequest.RequiredGuarantee(guaranteeIds.getFirst(), new BigDecimal("25000.00"));
+        var invalidUnassessed = new DecisionRequest.RequiredGuarantee(guaranteeIds.getLast(), new BigDecimal("10000.00"));
+        var failedDecision = new DecisionRequest(new BigDecimal("100000.00"), 36, new BigDecimal("5.500000"), null,
+                java.util.List.of(selected, invalidUnassessed));
+
+        assertThatThrownBy(() -> dossiers.decide(analyst, pending.reference(), pending.version(), "VALIDATION", failedDecision))
+                .isInstanceOfSatisfying(DossierException.class,
+                        exception -> assertThat(exception.getCode()).isEqualTo("GUARANTEE_ASSESSMENT_REQUIRED"));
+    }
+
+    @Test
+    void successfulFinancialDecisionStoresSelectedGuaranteeAgainstTheCreatedDecision() {
+        Long analyst = createAnalyst();
+        var submitted = submitCompleteDraft(counselor, new BigDecimal("100000.00"), 36,
+                new BigDecimal("10000.00"), new BigDecimal("500.00"), java.util.List.of(
+                        new CreateApplicationRequest.ProposedGuarantee("HYPOTHEQUE", "Bien immobilier évalué")));
+        var assigned = dossiers.takeCharge(analyst, submitted.reference(), submitted.version());
+        Long guaranteeId = jdbc.queryForObject("SELECT id FROM dbo.application_guarantees WHERE application_id=?", Long.class, submitted.id());
+        guarantees.uploadDocument(analyst, "ANALYSTE", guaranteeId, "EVALUATION",
+                new MockMultipartFile("file", "evaluation.pdf", "application/pdf",
+                        "%PDF-1.7\nevaluation\n%%EOF".getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
+        guarantees.assess(analyst, "ANALYSTE", guaranteeId,
+                new GuaranteeAssessmentRequest(new BigDecimal("250000.00"), LocalDate.now(), "Valeur constatée"), null);
+        var analyzed = dossiers.saveAnalysis(analyst, false, submitted.reference(), assigned.version(), new AnalysisRequest(null));
+        var pending = dossiers.completeAnalysis(analyst, false, submitted.reference(), analyzed.version());
+        var selected = new DecisionRequest.RequiredGuarantee(guaranteeId, new BigDecimal("25000.00"));
+        var accepted = dossiers.decide(analyst, pending.reference(), pending.version(), "VALIDATION",
+                new DecisionRequest(new BigDecimal("100000.00"), 36, new BigDecimal("5.500000"), null, java.util.List.of(selected)));
+        assertThat(accepted.status()).isEqualTo("ACCEPTE");
+        Long decisionId = accepted.decisions().getLast().id();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.decision_required_guarantees WHERE decision_id=? AND application_guarantee_id=? AND secured_amount=? AND required_by_user_id=?", Integer.class,
+                decisionId, guaranteeId, new BigDecimal("25000.00"), analyst)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.audit_logs WHERE action_code=N'GUARANTEE_REQUIRED' AND entity_reference=?", Integer.class,
+                submitted.id().toString())).isEqualTo(1);
+    }
+
+    @Test
+    void applicationWithoutRequiredGuaranteeCanBePutInPlaceAfterSignatures() {
+        Long analyst = createAnalyst();
+        Long responsible = createRoleUser("RESPONSABLE");
+        var submitted = submitCompleteDraft(counselor, new BigDecimal("100000.00"), 36,
+                new BigDecimal("10000.00"), new BigDecimal("500.00"), java.util.List.of());
+        var assigned = dossiers.takeCharge(analyst, submitted.reference(), submitted.version());
+        var analyzed = dossiers.saveAnalysis(analyst, false, submitted.reference(), assigned.version(), new AnalysisRequest(null));
+        var pending = dossiers.completeAnalysis(analyst, false, submitted.reference(), analyzed.version());
+        var accepted = dossiers.decide(analyst, pending.reference(), pending.version(), "VALIDATION",
+                new DecisionRequest(new BigDecimal("100000.00"), 36, new BigDecimal("5.500000"), null));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.decision_required_guarantees WHERE application_guarantee_id IN (SELECT id FROM dbo.application_guarantees WHERE application_id=?)", Integer.class, accepted.id())).isZero();
+
+        creditLifecycle.generateContract(counselor, true, accepted.reference());
+        var clientOtp = creditLifecycle.issueChallenge(counselor, true, accepted.reference(), "CLIENT", true);
+        var counselorOtp = creditLifecycle.issueChallenge(counselor, true, accepted.reference(), "CONSEILLER", true);
+        var responsibleOtp = creditLifecycle.issueChallenge(responsible, false, accepted.reference(), "RESPONSABLE", true);
+        assertThat(creditLifecycle.confirm(null, clientOtp.challengeId(), demoOtpMailbox.consume(clientOtp.challengeId()), true).confirmed()).isTrue();
+        assertThat(creditLifecycle.confirm(counselor, counselorOtp.challengeId(), demoOtpMailbox.consume(counselorOtp.challengeId()), false).confirmed()).isTrue();
+        assertThat(creditLifecycle.confirm(responsible, responsibleOtp.challengeId(), demoOtpMailbox.consume(responsibleOtp.challengeId()), false).allSigned()).isTrue();
+
+        var credit = creditLifecycle.putInPlace(responsible, false, accepted.reference(), "no-guarantee-" + UUID.randomUUID());
+        assertThat(credit.id()).isPositive();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.collaterals WHERE credit_id=?", Integer.class, credit.id())).isZero();
     }
 
     @Test
@@ -291,6 +422,7 @@ class DossierIntegrationTest {
         var pending = dossiers.completeAnalysis(analyst, false, submitted.reference(), analyzed.version());
         var authorization = dossiers.decisionAuthorization(analyst, false, pending.reference());
         assertThat(authorization.authorized()).isTrue();
+        assertThat(authorization.requiredRole()).isNull();
 
         var accepted = dossiers.decide(analyst, pending.reference(), pending.version(), "VALIDATION",
                 new DecisionRequest(new BigDecimal("100000.00"), 36, new BigDecimal("5.500000"), null));
@@ -364,13 +496,35 @@ class DossierIntegrationTest {
     void acceptedApplicationUsesImmutableTripartiteOtpContractAndCreatesSimulatedSchedule() throws Exception {
         Long analyst = createAnalyst();
         Long responsible = createRoleUser("RESPONSABLE");
-        var submitted = submitCompleteDraft(new BigDecimal("100000.00"), 36,
-                new BigDecimal("10000.00"), new BigDecimal("500.00"));
+        var submitted = submitCompleteDraft(counselor, new BigDecimal("100000.00"), 36,
+                new BigDecimal("10000.00"), new BigDecimal("500.00"), java.util.List.of(
+                        new CreateApplicationRequest.ProposedGuarantee("HYPOTHEQUE", "Bien immobilier de démonstration")));
         var assigned = dossiers.takeCharge(analyst, submitted.reference(), submitted.version());
         var analyzed = dossiers.saveAnalysis(analyst, false, submitted.reference(), assigned.version(), new AnalysisRequest(null));
         var pending = dossiers.completeAnalysis(analyst, false, submitted.reference(), analyzed.version());
         var accepted = dossiers.decide(analyst, pending.reference(), pending.version(), "VALIDATION",
                 new DecisionRequest(new BigDecimal("100000.00"), 36, new BigDecimal("5.500000"), null));
+        Long guaranteeId=jdbc.queryForObject("SELECT id FROM dbo.application_guarantees WHERE application_id=?",Long.class,accepted.id());
+        mockMvc.perform(post("/api/v1/dossiers/"+accepted.reference()+"/garanties/"+guaranteeId+"/evaluations").with(csrf())
+                        .with(jwt().jwt(token->token.subject(counselor.toString())).authorities(
+                                new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CONSEILLER"),
+                                new org.springframework.security.core.authority.SimpleGrantedAuthority("UC-074")))
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"value\":1.00,\"assessedOn\":\""+LocalDate.now()+"\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/dossiers/"+accepted.reference()+"/garanties/"+guaranteeId+"/constitution").with(csrf())
+                        .with(jwt().jwt(token->token.subject(analyst.toString())).authorities(
+                                new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ANALYSTE"),
+                                new org.springframework.security.core.authority.SimpleGrantedAuthority("UC-076")))
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"registrationReference\":\"TEST\",\"registeredOn\":\""+LocalDate.now()+"\",\"proofFileId\":\""+UUID.randomUUID()+"\"}"))
+                .andExpect(status().isForbidden());
+        guarantees.uploadDocument(analyst,"ANALYSTE",guaranteeId,"EVALUATION",
+                new MockMultipartFile("file","evaluation.pdf","application/pdf","%PDF-1.7\nevaluation\n%%EOF".getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
+        guarantees.assess(analyst,"ANALYSTE",guaranteeId,new GuaranteeAssessmentRequest(new BigDecimal("250000.00"),LocalDate.now(),"Évaluation de démonstration"),null);
+        guarantees.require(analyst,"ANALYSTE",guaranteeId,new GuaranteeRequirementRequest(accepted.decisions().getLast().id(),new BigDecimal("10000.00")));
+        var constitutionProof=guarantees.uploadDocument(responsible,"RESPONSABLE",guaranteeId,"CONSTITUTION",
+                new MockMultipartFile("file","inscription.pdf","application/pdf","%PDF-1.7\nproof\n%%EOF".getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
 
         var firstContract = creditLifecycle.generateContract(counselor, true, accepted.reference());
         String challengeResponse = mockMvc.perform(post("/api/v1/dossiers/" + accepted.reference() + "/signatures/CLIENT/otp")
@@ -427,6 +581,11 @@ class DossierIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.disbursement_operations WHERE application_id=?",
                 Integer.class, submitted.id())).isZero();
 
+        assertThatThrownBy(() -> creditLifecycle.putInPlace(responsible,false,accepted.reference(),"missing-guarantee-"+UUID.randomUUID()))
+                .isInstanceOfSatisfying(DossierException.class,e->assertThat(e.getCode()).isEqualTo("REQUIRED_GUARANTEES_NOT_CONSTITUTED"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.disbursement_operations WHERE application_id=?",Integer.class,submitted.id())).isZero();
+        guarantees.confirmConstitution(responsible,"RESPONSABLE",guaranteeId,new GuaranteeConstitutionRequest("REF-INSCRIPTION-PFE",LocalDate.now(),UUID.fromString(constitutionProof.fileId())));
+
         String idempotencyKey = "bloc4-" + UUID.randomUUID();
         var credit = creditLifecycle.putInPlace(responsible, false, accepted.reference(), idempotencyKey);
         var replay = creditLifecycle.putInPlace(responsible, false, accepted.reference(), idempotencyKey);
@@ -439,6 +598,7 @@ class DossierIntegrationTest {
                 String.class, submitted.id())).isEqualTo("SIMULATION");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.installments i JOIN dbo.credits c ON c.id=i.credit_id WHERE c.id=?",
                 Integer.class, credit.id())).isEqualTo(36);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.collaterals WHERE credit_id=? AND application_guarantee_id=? AND secured_amount=?",Integer.class,credit.id(),guaranteeId,new BigDecimal("10000.00"))).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT SUM(principal_due) FROM dbo.installments WHERE credit_id=?",
                 BigDecimal.class, credit.id())).isEqualByComparingTo("100000.00");
         assertThat(jdbc.queryForObject("SELECT status_code FROM dbo.credit_applications WHERE id=?", String.class, submitted.id()))
@@ -469,6 +629,7 @@ class DossierIntegrationTest {
         var fixture = createCreditFixture("MIS_EN_PLACE", "ACTIF", new BigDecimal("1000.00"), new BigDecimal("1000.00"),
                 new InstallmentFixture(1, LocalDate.now().minusDays(10), new BigDecimal("600.00"), new BigDecimal("10.00")),
                 new InstallmentFixture(2, LocalDate.now().minusDays(5), new BigDecimal("400.00"), new BigDecimal("5.00")));
+        Long activeCollateral=jdbc.queryForObject("INSERT dbo.collaterals(credit_id,collateral_type,description) OUTPUT INSERTED.id VALUES(?,N'GAGE',N'Garantie clôture test')",Long.class,fixture.creditId());
 
         assertThatThrownBy(() -> postDisbursement.closeCredit(responsible, false, fixture.creditReference()))
                 .isInstanceOfSatisfying(DossierException.class, ex -> assertThat(ex.getCode()).isEqualTo("CREDIT_BALANCE_REMAINS"));
@@ -487,6 +648,7 @@ class DossierIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.installments WHERE credit_id=? AND status_code=N'PAYEE'", Integer.class, fixture.creditId())).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT status_code FROM dbo.credit_applications WHERE id=?", String.class, fixture.applicationId())).isEqualTo("SOLDE");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.audit_logs WHERE entity_type=N'CREDIT' AND entity_reference=? AND action_code=N'CREDIT_CLOSED'", Integer.class, fixture.creditReference())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.release_requests WHERE collateral_id=? AND trigger_source=N'CLOTURE_SYSTEME'",Integer.class,activeCollateral)).isEqualTo(1);
     }
 
     @Test
@@ -822,9 +984,15 @@ class DossierIntegrationTest {
 
     private ma.credit360.modules.dossier.api.dto.ApplicationDto submitCompleteDraft(Long actor, BigDecimal amount,
             int duration, BigDecimal income, BigDecimal charges) {
+        return submitCompleteDraft(actor,amount,duration,income,charges,java.util.List.of());
+    }
+
+    private ma.credit360.modules.dossier.api.dto.ApplicationDto submitCompleteDraft(Long actor, BigDecimal amount,
+            int duration, BigDecimal income, BigDecimal charges,
+            java.util.List<CreateApplicationRequest.ProposedGuarantee> guarantees) {
         boolean advisorScope = actor.equals(counselor);
         var draft = dossiers.create(actor, advisorScope,
-                new CreateApplicationRequest(clientId, createSimulation(actor, amount, duration, income, charges).id()));
+                new CreateApplicationRequest(clientId, createSimulation(actor, amount, duration, income, charges).id(),guarantees));
         for (var requirement : draft.requirements().stream().filter(item -> item.required()).toList()) {
             byte[] content = ("%PDF-1.7\n" + requirement.label() + "\n%%EOF").getBytes(java.nio.charset.StandardCharsets.US_ASCII);
             draft = dossiers.upload(actor, advisorScope, draft.reference(), draft.version(), requirement.id(),

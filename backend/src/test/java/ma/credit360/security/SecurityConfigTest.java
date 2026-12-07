@@ -16,6 +16,7 @@ import ma.credit360.modules.dossier.application.DossierService;
 import ma.credit360.modules.dossier.application.WorkflowNotificationService;
 import ma.credit360.modules.credit.application.CreditLifecycleService;
 import ma.credit360.modules.credit.application.PostDisbursementService;
+import ma.credit360.modules.credit.application.GuaranteeService;
 import ma.credit360.modules.admin.application.AdminService;
 import ma.credit360.modules.admin.application.CreditCatalogService;
 import ma.credit360.modules.admin.application.UserPermissionService;
@@ -73,6 +74,9 @@ class SecurityConfigTest {
 
     @MockBean
     private PostDisbursementService postDisbursementService;
+
+    @MockBean
+    private GuaranteeService guaranteeService;
 
     @Autowired
     private MockMvc mockMvc;

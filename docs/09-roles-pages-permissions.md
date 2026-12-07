@@ -187,7 +187,7 @@ Aucune création ou modification de client/simulation/dossier, aucun dépôt/ret
 - **Remboursement/clôture :** RESPONSABLE/ADMINISTRATEUR seulement; crédit et échéances doivent être dans l'état attendu. Clôture après règlement du solde dû et absence d'opération en attente.
 - **Recharge :** tout rôle indiqué peut simuler; seul RESPONSABLE/ADMINISTRATEUR peut demander, approuver/refuser et exécuter. Les allocations par échéance sont explicites et recalculées par le serveur. Le demandeur ne peut pas approuver sa propre demande.
 - **Mainlevée :** CONSEILLER demande et consulte le certificat; RESPONSABLE/ADMINISTRATEUR demandent, décident et délivrent selon les UC. Consulter le certificat n'est pas délivrer.
-- **Garantie — limite du Bloc 5 :** le cahier décrit le suivi des crédits soldés, la validation hiérarchique et la délivrance du certificat (section 1, tableau `mainlevees`, sections rôles et UC-050–053). Le schéma fournit `collaterals`, mais ni le cahier ni les UC ne définissent un parcours de création/enregistrement d'une garantie. Le Bloc 5 peut donc traiter uniquement une garantie déjà enregistrée et active : crédit soldé → demande `EN_ATTENTE` → décision distincte `VALIDEE` ou `REFUSEE` → seule une demande validée peut être délivrée; à la délivrance, le certificat est produit et la garantie passe à `LIBEREE`. Aucune règle de constitution, de type obligatoire, de montant ou de validation documentaire d'une garantie n'est ajoutée. L'alimentation initiale de `collaterals` reste à spécifier avant d'étendre ce flux.
+- **Garanties — choix PFE validés :** proposition facultative HYPOTHEQUE/GAGE par CONSEILLER; évaluation historisée par décideur autorisé; montant garanti lié à une décision de validation sous habilitation; confirmation documentaire par RESPONSABLE avant mise en place si exigée; blocage de mise en place si la preuve manque; rattachement unique au crédit. À la clôture, le suivi est ouvert automatiquement et de manière idempotente, sans auto-validation ni doublon avec un suivi manuel. Le certificat et la radiation externe sont des étapes distinctes; le PFE n'effectue aucune formalité juridique. Ces règles sont des choix de conception PFE et ne sont pas présentées comme des exigences réglementaires marocaines.
 - **Assurance :** ANALYSTE consulte seulement; CONSEILLER/RESPONSABLE/ADMINISTRATEUR proposent et souscrivent; RESPONSABLE/ADMINISTRATEUR activent/résilient. Les taux sont administrés. Convention déjà validée : taux annuel en %, prime mensuelle = capital × taux / 1200.
 - **D-03 :** aucun ajournement/reprise UC-031/032 actif tant que la reprise après ajournement n'est pas validée.
 
@@ -271,3 +271,18 @@ Cette version formalise les décisions exprimées, sans les appliquer au code ni
 |---|---|---|---|---|
 | UC-071 | Consulter contrats d'assurance et options | C A R M | GET /api/v1/assurances, /credits, /types, /{ref}/documents | UC-054/055/056/057 restent les mutations selon rôle |
 | UC-072 | Consulter/télécharger certificat de mainlevée délivré | C R M | GET /api/v1/mainlevees/{reference}/certificat | UC-053 reste la délivrance, réservée à R/M |
+
+## Garanties — routes, responsabilités et conditions (V021)
+
+| Fonction | UC | Page/route | API | Conseiller | Analyste | Responsable | Administrateur | Condition serveur |
+|---|---:|---|---|---|---|---|---|---|
+| Proposer à la création ou modifier une proposition | 073 | `/dossiers/nouveau`, `/dossiers/:reference/garanties` | `POST /dossiers`, `POST/PATCH /dossiers/{ref}/garanties` | ✅ | ❌ | ❌ | ❌ | Dossier dans le périmètre, statut constitution/complément; HYPOTHEQUE ou GAGE. |
+| Consulter garanties, pièces et historique | 077 | `/dossiers/:reference/garanties` | `GET /dossiers/{ref}/garanties`, `GET .../justificatifs/{fileId}` | 👁️ | 👁️ | 👁️ | 👁️ | Permission effective et périmètre objet; documents liés au même dossier. |
+| Évaluer et déposer preuve d'évaluation | 074 | `/dossiers/:reference/garanties` | `POST .../{id}/evaluations`, upload `type=EVALUATION` | ❌ | ✅ | ✅ | ✅ | Permission effective; évaluation append-only avec valeur/date/observations. |
+| Exiger une garantie et fixer son montant | 075 | `/dossiers/:reference/garanties` | `POST .../{id}/exiger` | ❌ | H | H | H | Décision de validation de l'acteur et habilitation MAD active couvrant le montant. |
+| Confirmer documentairement la constitution | 076 | `/dossiers/:reference/garanties` | `POST .../{id}/constitution` | ❌ | ❌ | ✅ | ❌ | Garantie exigée, dossier accepté, preuve dédiée, référence/date; uniquement avant mise en place. |
+| Mettre en place avec garanties exigées | 037 | Détail du dossier accepté | `POST /dossiers/{ref}/mise-en-place` | ❌ | ❌ | H | H | Chaque garantie exigée doit être confirmée; rattachement unique au crédit dans la transaction. |
+| Ouvrir le suivi de mainlevée à la clôture | système (UC-041/050) | `/mainlevees` | clôture crédit, création interne idempotente | 👁️ | ❌ | 👁️ | 👁️ | Chaque garantie active; demandeur = acteur de clôture; décision par un autre acteur. |
+| Enregistrer la radiation externe | 078 | `/mainlevees` | `PUT /mainlevees/{ref}/radiation` | ❌ | ❌ | ✅ | ✅ | Certificat déjà délivré; référence/date/preuve exigées; aucun appel juridique externe. |
+
+H signifie habilitation financière active requise. Ces rôles et transitions sont des choix de conception PFE validés; ils ne constituent pas une affirmation d'exigence réglementaire marocaine. Aucune garantie n'est exigée par un produit en l'absence de décision explicite.

@@ -87,3 +87,7 @@ Pour UC-008, le périmètre du CONSEILLER est calculé par le serveur: client cr
 | UC-070 | Gérer les taux d’assurance | M |
 | UC-071 | Consulter les assurances (lecture seule) | C A R M |
 | UC-072 | Consulter/télécharger un certificat de mainlevée | C R M |
+
+## Permissions Garanties — V021
+
+UC-073 : proposition/modification par CONSEILLER. UC-074 : évaluation par ANALYSTE, RESPONSABLE ou ADMINISTRATEUR selon permission effective. UC-075 : exigence avec habilitation financière par un décideur. UC-076 : confirmation documentaire par RESPONSABLE. UC-077 : lecture dans le périmètre par les quatre rôles. UC-078 : suivi de radiation externe par RESPONSABLE/ADMINISTRATEUR autorisé. Les restrictions individuelles DENY s'appliquent à ces permissions. Le montant garanti ne dépasse pas les habilitations effectives de l'acteur qui l'inscrit.

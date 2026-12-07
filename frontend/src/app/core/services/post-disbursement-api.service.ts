@@ -10,7 +10,7 @@ export interface TopUpSimulationResult { newFinancingAmount:number; settlementAm
 export interface CreditInsurance { id:number; reference:string; applicationReference:string; creditReference:string|null; insuranceType:string; insuredCapital:number; annualPremiumRate:number; monthlyPremium:number; status:string; insurerName:string|null; subscribedAt:string|null; effectiveOn:string|null; }
 export interface InsuranceRate { insuranceType:string; displayName:string; annualPremiumRate:number; active:boolean; version:string; }
 export interface DeleteInsuranceRateResult { deleted:boolean; deactivationSuggested:boolean; message:string; }
-export interface ReleaseRequest { id:number; reference:string; collateralId:number; creditReference:string; status:string; reason:string|null; createdAt:string; decidedAt:string|null; certificateAvailable:boolean; }
+export interface ReleaseRequest { id:number; reference:string; collateralId:number; creditReference:string; status:string; reason:string|null; createdAt:string; decidedAt:string|null; deliveredAt:string|null; certificateAvailable:boolean; triggerSource:string; radiationStatus:string; radiationReference:string|null; radiationOn:string|null; }
 export interface TopUpCreditOption { reference:string; applicationReference:string; clientName:string; outstandingPrincipal:number; currency:string; }
 export interface TopUpInstallment { installmentNumber:number; dueDate:string; principalRemaining:number; interestRemaining:number; }
 export interface TopUpApplicationOption { reference:string; clientName:string; productLabel:string; requestedAmount:number; durationMonths:number; }
@@ -40,6 +40,7 @@ export class PostDisbursementApiService {
   collaterals(creditReference:string):Observable<CollateralOption[]>{return this.http.get<CollateralOption[]>(`${this.base}/credits/${encodeURIComponent(creditReference)}/garanties`);}
   decideRelease(reference:string,approve:boolean,reason:string):Observable<ReleaseRequest>{return this.http.post<ReleaseRequest>(`${this.base}/mainlevees/${encodeURIComponent(reference)}/${approve?'valider':'refuser'}`,{reason});}
   deliverRelease(reference:string):Observable<ReleaseRequest>{return this.http.post<ReleaseRequest>(`${this.base}/mainlevees/${encodeURIComponent(reference)}/delivrer`,{});}
+  recordRadiation(reference:string,radiationReference:string,radiationDate:string,file:File):Observable<ReleaseRequest>{const body=new FormData();body.append('radiationReference',radiationReference);body.append('radiationDate',radiationDate);body.append('file',file,file.name);return this.http.put<ReleaseRequest>(`${this.base}/mainlevees/${encodeURIComponent(reference)}/radiation`,body);}
   releaseCertificate(reference:string):Observable<Blob>{return this.http.get(`${this.base}/mainlevees/${encodeURIComponent(reference)}/certificat`,{responseType:'blob'});}
   insurances():Observable<CreditInsurance[]>{return this.http.get<CreditInsurance[]>(`${this.base}/assurances`);}
   insuranceCredits():Observable<InsuranceCreditOption[]>{return this.http.get<InsuranceCreditOption[]>(`${this.base}/assurances/credits`);}

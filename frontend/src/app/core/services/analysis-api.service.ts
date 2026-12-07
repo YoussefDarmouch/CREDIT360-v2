@@ -8,6 +8,7 @@ export interface AnalysisDashboard { unassigned: number; assignedToMe: number; a
 export interface AnalysisSnapshot { id: number; revisionNumber: number; debtRatio: string; estimatedMonthlyPayment: string; repaymentCapacity: string; eligible: boolean; observations: string | null; completed: boolean; analyzedAt: string; }
 export interface Complement { id: number; status: string; reason: string; responseText: string | null; requirementIds: number[]; requestedByUserId: number; requestedAt: string; respondedAt: string | null; }
 export interface DecisionAuthorization { authorized: boolean; currentRole: string; requiredRole: string | null; minimumAmount: number | string | null; maximumAmount: number | string | null; reason: string; }
+export interface DecisionGuaranteeRequirement { guaranteeId: number; securedAmount: number; }
 
 @Injectable({ providedIn: 'root' })
 export class AnalysisApiService {
@@ -38,7 +39,7 @@ export class AnalysisApiService {
   }
   closeComplement(reference: string, id: number, version: string): Observable<DossierDetail> { return this.http.post<DossierDetail>(`${this.base}/dossiers/${encodeURIComponent(reference)}/complements/${id}/cloturer`, null, this.options(version)); }
   authorization(reference: string): Observable<DecisionAuthorization> { return this.http.get<DecisionAuthorization>(`${this.base}/dossiers/${encodeURIComponent(reference)}/habilitations`); }
-  decide(reference: string, version: string, type: 'valider' | 'refuser', body: { approvedAmount?: number; approvedDurationMonths?: number; approvedAnnualRate?: number; reason?: string }): Observable<DossierDetail> {
+  decide(reference: string, version: string, type: 'valider' | 'refuser', body: { approvedAmount?: number; approvedDurationMonths?: number; approvedAnnualRate?: number; reason?: string; requiredGuarantees?: DecisionGuaranteeRequirement[] }): Observable<DossierDetail> {
     return this.http.post<DossierDetail>(`${this.base}/dossiers/${encodeURIComponent(reference)}/decisions/${type}`, body, this.options(version));
   }
   escalate(reference: string, version: string): Observable<DossierDetail> { return this.http.post<DossierDetail>(`${this.base}/dossiers/${encodeURIComponent(reference)}/decisions/escalader`, null, this.options(version)); }

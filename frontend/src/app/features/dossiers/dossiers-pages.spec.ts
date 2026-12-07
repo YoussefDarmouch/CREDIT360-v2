@@ -76,7 +76,7 @@ describe('dossier pages', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('150000.00 MAD');
     fixture.componentInstance.create();
     const request = http.expectOne({ method: 'POST', url: `${base}/dossiers` });
-    expect(request.request.body).toEqual({ clientId: 42, simulationId: 5 });
+    expect(request.request.body).toEqual({ clientId: 42, simulationId: 5, guarantees: [] });
     request.flush({ reference: 'D-NEW' });
     await TestBed.inject(Router).navigateByUrl('/');
     expect(fixture.componentInstance.saving).toBeFalse();

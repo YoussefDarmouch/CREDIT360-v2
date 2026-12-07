@@ -15,7 +15,7 @@ import { DossierDetailSection, DossierDetailSectionsComponent } from './dossier-
   imports: [FormsModule, RouterLink, DatePipe, DecimalPipe, DossierContractSignaturesComponent, DossierDetailSectionsComponent],
   template: `
     @if (reference) {
-      <section class="heading"><div><p class="eyebrow">DOSSIER {{ reference }}</p><h1>{{ detail?.client?.firstName }} {{ detail?.client?.lastName }}</h1><p>{{ detail?.productLabel }} · {{ detail ? statusLabel(detail.status) : '' }}</p></div><a class="secondary" [routerLink]="backPath">Retour</a></section>
+      <section class="heading"><div><p class="eyebrow">DOSSIER {{ reference }}</p><h1>{{ detail?.client?.firstName }} {{ detail?.client?.lastName }}</h1><p>{{ detail?.productLabel }} · {{ detail ? statusLabel(detail.status) : '' }}</p></div><div class="actions">@if(auth.hasPermission('UC-077')){<a class="secondary" [routerLink]="['/dossiers',reference,'garanties']">Garanties</a>}<a class="secondary" [routerLink]="backPath">Retour</a></div></section>
       @if (loading) { <p class="state" role="status">Chargement du dossier…</p> }
       @if (error) { <div class="notice error" role="alert">{{ error }} <button type="button" (click)="loadDetail()">Réessayer</button></div> }
       @if (success) { <div class="notice success" role="status">{{ success }}</div> }

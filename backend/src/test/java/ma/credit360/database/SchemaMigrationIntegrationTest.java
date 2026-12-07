@@ -56,7 +56,7 @@ class SchemaMigrationIntegrationTest {
     void migratesAndValidatesOnlyTheDedicatedTestDatabase() {
         assertThat(jdbc.queryForObject("SELECT DB_NAME()", String.class)).isEqualTo("credit360_test");
         flyway.validate();
-        assertThat(flyway.info().applied()).hasSize(20);
+        assertThat(flyway.info().applied()).hasSize(21);
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied());
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='dbo' "
                 + "AND TABLE_NAME='clients' AND COLUMN_NAME IN ('birth_date','marital_status','dependents_count','city','country','employment_status')",
@@ -108,6 +108,21 @@ class SchemaMigrationIntegrationTest {
                 + "OR permission_code IN (N'UC-031',N'UC-032')", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.permissions WHERE permission_code IN (N'UC-071',N'UC-072')", Integer.class))
                 .as("new permission identifiers must be unique primary keys").isEqualTo(2);
+    }
+
+    @Test
+    void v021AddsOptionalGuaranteeWorkflowAndRoleSpecificPermissionsWithoutProductRules() {
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=N'dbo' AND TABLE_NAME IN (N'application_guarantees',N'guarantee_assessments',N'guarantee_documents',N'decision_required_guarantees',N'guarantee_constitutions',N'guarantee_history')",Integer.class)).isEqualTo(6);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=N'dbo' AND TABLE_NAME=N'guarantee_assessments' AND COLUMN_NAME=N'evidence_file_id' AND IS_NULLABLE=N'NO'",Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.permissions WHERE permission_code BETWEEN N'UC-073' AND N'UC-078' AND active=1",Integer.class)).isEqualTo(6);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.role_permissions WHERE (role_code=N'CONSEILLER' AND permission_code IN(N'UC-073',N'UC-077')) OR (role_code=N'ANALYSTE' AND permission_code IN(N'UC-074',N'UC-075',N'UC-077')) OR (role_code=N'RESPONSABLE' AND permission_code IN(N'UC-074',N'UC-075',N'UC-076',N'UC-077',N'UC-078')) OR (role_code=N'ADMINISTRATEUR' AND permission_code IN(N'UC-074',N'UC-075',N'UC-077',N'UC-078'))",Integer.class)).isEqualTo(14);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.credit_products WHERE product_code IN(N'DEMO_IMMOBILIER',N'DEMO_CONSO',N'DEMO_AUTO',N'DEMO_PRO')",Integer.class)).isEqualTo(4);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=N'dbo' AND TABLE_NAME=N'credit_products' AND COLUMN_NAME LIKE N'%guarantee%'",Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys.foreign_keys WHERE name IN(N'FK_application_guarantees_application',N'FK_guarantee_assessments_guarantee',N'FK_decision_required_guarantees_decision',N'FK_guarantee_constitutions_file',N'FK_collaterals_application_guarantee',N'FK_release_requests_radiation_file') AND is_disabled=0 AND is_not_trusted=0",Integer.class)).isEqualTo(6);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys.check_constraints WHERE name IN(N'CK_application_guarantees_type',N'CK_application_guarantees_status',N'CK_decision_required_guarantees_amount',N'CK_release_requests_radiation') AND is_disabled=0 AND is_not_trusted=0",Integer.class)).isEqualTo(4);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=N'dbo' AND ((TABLE_NAME=N'collaterals' AND COLUMN_NAME IN(N'application_guarantee_id',N'estimated_asset_value',N'secured_amount',N'registration_reference',N'registered_on',N'constitution_proof_file_id')) OR (TABLE_NAME=N'release_requests' AND COLUMN_NAME IN(N'trigger_source',N'radiation_status',N'radiation_reference',N'radiation_on',N'radiation_proof_file_id')))",Integer.class)).isEqualTo(11);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys.indexes WHERE name=N'UX_collaterals_application_guarantee' AND is_unique=1 AND has_filter=1",Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.application_guarantees') AND name=N'row_version' AND system_type_id=189",Integer.class)).isEqualTo(1);
     }
 
     @Test
@@ -214,7 +229,10 @@ class SchemaMigrationIntegrationTest {
     @Test
     void seedsFourRolesPermissionsAndDemonstrationLimitsInMad() {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.roles", Integer.class)).isEqualTo(4);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.permissions", Integer.class)).isEqualTo(72);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.permissions", Integer.class)).isEqualTo(78);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.permissions WHERE permission_code IN (N'UC-073',N'UC-074',N'UC-075',N'UC-076',N'UC-077',N'UC-078') AND active=1", Integer.class)).isEqualTo(6);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.role_permissions WHERE permission_code IN (N'UC-073',N'UC-074',N'UC-075',N'UC-076',N'UC-077',N'UC-078')", Integer.class)).isEqualTo(14);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.role_permissions WHERE (role_code=N'CONSEILLER' AND permission_code IN (N'UC-073',N'UC-077')) OR (role_code=N'ANALYSTE' AND permission_code IN (N'UC-074',N'UC-075',N'UC-077')) OR (role_code=N'RESPONSABLE' AND permission_code IN (N'UC-074',N'UC-075',N'UC-076',N'UC-077',N'UC-078')) OR (role_code=N'ADMINISTRATEUR' AND permission_code IN (N'UC-074',N'UC-075',N'UC-077',N'UC-078'))", Integer.class)).isEqualTo(14);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.role_permissions", Integer.class)).isGreaterThan(100);
         assertThat(jdbc.queryForObject(
                         "SELECT COUNT(*) FROM dbo.financial_authorizations WHERE active = 1 AND currency_code = 'MAD'",

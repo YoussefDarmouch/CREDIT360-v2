@@ -149,3 +149,9 @@ Les routes métier et administratives rendent le même `ClientLayoutComponent`. 
 Validation : `npm.cmd test -- --watch=false` — 66 tests réussis, dont le parcours administrateur Utilisateurs → Simulations et les espaces des quatre rôles. `npm.cmd run build` — réussi; avertissement de budget initial Angular (654,51 kB pour 500 kB). Aucun changement d'API ou de permissions.
 
 La scrollbar visible est masquée dans la navigation avec `scrollbar-width: none` et `nav::-webkit-scrollbar { display: none; }`. Le conteneur demeure focalisable au clavier et conserve le défilement natif; aucun espace n'est réservé à la scrollbar. Tests Angular : 66 réussis; build de production réussi.
+
+### Garanties de dossier — V021
+
+La création de dossier du CONSEILLER propose facultativement des garanties HYPOTHEQUE/GAGE. `/dossiers/:reference/garanties` affiche proposition, justificatifs privés et historique; la modification est réservée au CONSEILLER, l'évaluation et l'exigence aux rôles habilités, et la confirmation documentaire au seul RESPONSABLE disposant de UC-076. Les actions reflètent les permissions effectives; le serveur demeure l'autorité finale. Les catégories proposées à l'envoi sont limitées à celles admises au rôle courant. Les pièces se téléchargent uniquement dans le périmètre du dossier.
+
+`/mainlevees` affiche l'origine automatique/manuelle du suivi, la délivrance et les éléments de radiation externe après émission du certificat. La page ne prétend pas accomplir une radiation auprès d'un registre.

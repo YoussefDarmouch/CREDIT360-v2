@@ -88,6 +88,9 @@ public class PostDisbursementController {
     @PostMapping("/mainlevees/{reference}/delivrer")
     @PreAuthorize("hasAnyRole('RESPONSABLE','ADMINISTRATEUR') and hasAuthority('UC-053')")
     public ReleaseDto deliverRelease(@AuthenticationPrincipal Jwt jwt,@PathVariable String reference) { return service.deliverRelease(id(jwt),reference); }
+    @PutMapping(value="/mainlevees/{reference}/radiation",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('RESPONSABLE','ADMINISTRATEUR') and hasAuthority('UC-078')")
+    public ReleaseDto confirmRadiation(@AuthenticationPrincipal Jwt jwt,@PathVariable String reference,@RequestParam String radiationReference,@RequestParam java.time.LocalDate radiationDate,@RequestPart("file") MultipartFile file) { return service.recordExternalRadiation(id(jwt),reference,radiationReference,radiationDate,file); }
     @GetMapping("/mainlevees/{reference}/certificat")
     @PreAuthorize("hasAnyRole('CONSEILLER','RESPONSABLE','ADMINISTRATEUR') and hasAuthority('UC-072')")
     public ResponseEntity<ByteArrayResource> certificate(@AuthenticationPrincipal Jwt jwt,Authentication auth,@PathVariable String reference) { var f=service.releaseCertificate(id(jwt),reference,advisor(auth)); return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).header(HttpHeaders.CONTENT_DISPOSITION,ContentDisposition.attachment().filename(f.name()).build().toString()).body(new ByteArrayResource(f.bytes())); }

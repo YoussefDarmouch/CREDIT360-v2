@@ -101,8 +101,8 @@ export class DossierApiService {
     return this.http.get<DossierDetail>(`${this.base}/${encodeURIComponent(reference)}`);
   }
 
-  create(clientId: number, simulationId: number): Observable<DossierDetail> {
-    return this.http.post<DossierDetail>(this.base, { clientId, simulationId });
+  create(clientId: number, simulationId: number, guarantees: { type: 'HYPOTHEQUE' | 'GAGE'; designation: string }[] = []): Observable<DossierDetail> {
+    return this.http.post<DossierDetail>(this.base, { clientId, simulationId, guarantees });
   }
 
   update(reference: string, version: string, values: Pick<DossierDetail,
