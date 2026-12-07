@@ -95,6 +95,8 @@ Toutes les PK sont NOT NULL. Les FK utilisent NO ACTION; aucun ON DELETE CASCADE
 | Post-octroi V007 | top_up_requests | PK BIGINT IDENTITY, référence UQ, ancien crédit/nouveau dossier UQ/demandeur/décideur FK, snapshots MAD DECIMAL, état, dates, ROWVERSION; UQ filtrée demande ouverte/crédit |
 | Post-octroi V007 | release_requests | PK BIGINT IDENTITY, référence UQ, garantie/demandeur/décideur/fichier FK, état/motif/dates, ROWVERSION; UQ filtrée demande active/garantie |
 | Post-octroi V007 | credit_insurances | PK BIGINT IDENTITY, référence UQ, dossier/crédit/fichier consentement FK, type, capitaux/primes DECIMAL, taux, état/dates; index dossier/crédit |
+
+`credit_insurances.consent_file_id` est la relation typée du document `CONSENTEMENT_ASSURANCE` pour la proposition correspondante. Les documents d'octroi dans `submitted_documents` restent séparés et ne peuvent pas satisfaire le consentement. L'import utilise `stored_files` et lie le fichier à cette FK; cette conception réutilise le schéma V007, sans migration corrective.
 | Communication V008 | notifications | PK BIGINT IDENTITY, destinataire/dossier nullable FK, titre/message/type, read_at/created_at; index destinataire/non lue/date |
 | Communication V008 | outbox_messages | PK UUID, type, payload JSON sans secret, état, tentatives, prochain essai, corrélation/date; index file d'attente |
 

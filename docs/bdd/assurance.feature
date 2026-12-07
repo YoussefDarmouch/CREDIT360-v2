@@ -26,10 +26,26 @@ Feature: Assurance — CRÉDIT 360 V2
 
   @UC-055 @T-055-01
   Scenario: Souscrire assurance — nominal
-    Given PROPOSEE et consentement documenté
+    Given PROPOSEE et consentement signé importé via "POST /assurances/{ref}/consentement"
+    And le fichier est de type CONSENTEMENT_ASSURANCE, disponible et rattaché à cette proposition
     And un acteur autorisé (C R M)
     When il exécute "POST /assurances/{ref}/souscrire"
-    Then SOUSCRITE
+    Then SOUSCRITE avec capital assuré, taux et prime snapshot inchangés
+    And l'import du consentement et la souscription sont audités
+
+  @UC-055 @T-055-04
+  Scenario: Refuser une pièce du dossier comme consentement d'assurance
+    Given PROPOSEE et une pièce de dossier active qui n'est pas liée comme consentement à la proposition
+    When il tente "POST /assurances/{ref}/souscrire" avec l'identifiant de cette pièce
+    Then la souscription est refusée avec 409
+    And l'assurance reste PROPOSEE sans mutation métier
+
+  @UC-055 @T-055-05
+  Scenario: Refuser une deuxième souscription
+    Given une assurance SOUSCRITE avec un consentement disponible
+    When un acteur autorisé répète "POST /assurances/{ref}/souscrire"
+    Then la transition est refusée avec 409
+    And une seule souscription est conservée
 
   @UC-055 @T-055-02
   Scenario: Souscrire assurance — alternative ou erreur

@@ -76,7 +76,7 @@ describe('PostDisbursementPageComponent',()=>{
     expect(fixture.nativeElement.textContent).not.toContain('JSON');
   });
 
-  it('uses API-backed choices for guarantees and insurance consent without manual technical identifiers',()=>{
+  it('uses API-backed choices for guarantees and only insurance-consent documents without manual identifiers',()=>{
     setRole('conseiller');
     routeData.section='mainlevees';
     fixture.detectChanges();
@@ -96,10 +96,37 @@ describe('PostDisbursementPageComponent',()=>{
     http.expectOne('http://test/api/v1/assurances/credits').flush([]);
     http.expectOne('http://test/api/v1/assurances/types').flush([]);
     http.expectOne('http://test/api/v1/assurances').flush([{id:3,reference:'INS-3',applicationReference:'APP-1',creditReference:'CRD-1',insuranceType:'DEMO',insuredCapital:1000,annualPremiumRate:2,monthlyPremium:1.67,status:'PROPOSEE',insurerName:null,subscribedAt:null,effectiveOn:null}]);
-    http.expectOne('http://test/api/v1/assurances/INS-3/documents').flush([{fileId:'2d6db70c-3ec3-4f15-a9ec-2c79137d7ef1',originalName:'consentement.pdf',requirementLabel:'Consentement assurance',uploadedAt:'2026-12-06T00:00:00Z'}]);
+    http.expectOne('http://test/api/v1/assurances/INS-3/documents').flush([{fileId:'2d6db70c-3ec3-4f15-a9ec-2c79137d7ef1',originalName:'consentement.pdf',documentType:'CONSENTEMENT_ASSURANCE',uploadedAt:'2026-12-06T00:00:00Z'}]);
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Consentement assurance');
+    expect(fixture.nativeElement.textContent).toContain('Consentement signé à l’assurance');
+    expect(fixture.componentInstance.consentSelections['INS-3']).toBe('2d6db70c-3ec3-4f15-a9ec-2c79137d7ef1');
     expect(fixture.nativeElement.querySelector('input[placeholder*="UUID"], input[placeholder*="fileId"]')).toBeNull();
+  });
+
+  it('uploads the signed insurance consent for its proposal before subscribing',()=>{
+    setRole('conseiller');
+    routeData.section='assurances';
+    fixture.detectChanges();
+    http.expectOne('http://test/api/v1/assurances/credits').flush([]);
+    http.expectOne('http://test/api/v1/assurances/types').flush([]);
+    const insurance={id:9,reference:'INS-9',applicationReference:'APP-9',creditReference:'CRD-9',insuranceType:'DEMO',insuredCapital:50000,annualPremiumRate:2,monthlyPremium:83.33,status:'PROPOSEE',insurerName:null,subscribedAt:null,effectiveOn:null};
+    http.expectOne('http://test/api/v1/assurances').flush([insurance]);
+    http.expectOne('http://test/api/v1/assurances/INS-9/documents').flush([]);
+    const file=new File(['%PDF-1.7 signed consent'], 'consentement-assurance.pdf', {type:'application/pdf'});
+    const input={files:[file],value:'C:\\fakepath\\consentement-assurance.pdf'} as unknown as HTMLInputElement;
+    fixture.componentInstance.uploadConsent(insurance,{target:input} as unknown as Event);
+    const upload=http.expectOne('http://test/api/v1/assurances/INS-9/consentement');
+    expect(upload.request.method).toBe('POST');
+    expect(upload.request.body instanceof FormData).toBeTrue();
+    upload.flush({fileId:'8d6db70c-3ec3-4f15-a9ec-2c79137d7ef1',originalName:'consentement-assurance.pdf',documentType:'CONSENTEMENT_ASSURANCE',uploadedAt:'2026-12-07T00:00:00Z'});
+    expect(fixture.componentInstance.consentSelections['INS-9']).toBe('8d6db70c-3ec3-4f15-a9ec-2c79137d7ef1');
+    fixture.componentInstance.subscribe(insurance);
+    const subscription=http.expectOne('http://test/api/v1/assurances/INS-9/souscrire');
+    expect(subscription.request.body).toEqual({consentFileId:'8d6db70c-3ec3-4f15-a9ec-2c79137d7ef1'});
+    subscription.flush({...insurance,status:'SOUSCRITE'});
+    http.expectOne('http://test/api/v1/assurances/credits').flush([]);
+    http.expectOne('http://test/api/v1/assurances/types').flush([]);
+    http.expectOne('http://test/api/v1/assurances').flush([]);
   });
 
   it('keeps a proposed insurance read-only for the analyst even if mutation UC-055 is present',()=>{
@@ -109,7 +136,7 @@ describe('PostDisbursementPageComponent',()=>{
     http.expectOne('http://test/api/v1/assurances/credits').flush([]);
     http.expectOne('http://test/api/v1/assurances/types').flush([]);
     http.expectOne('http://test/api/v1/assurances').flush([{id:4,reference:'INS-4',applicationReference:'APP-2',creditReference:'CRD-2',insuranceType:'DEMO',insuredCapital:1000,annualPremiumRate:2,monthlyPremium:1.67,status:'PROPOSEE',insurerName:null,subscribedAt:null,effectiveOn:null}]);
-    http.expectOne('http://test/api/v1/assurances/INS-4/documents').flush([{fileId:'3d6db70c-3ec3-4f15-a9ec-2c79137d7ef1',originalName:'consentement.pdf',requirementLabel:'Consentement',uploadedAt:'2026-12-06T00:00:00Z'}]);
+    http.expectOne('http://test/api/v1/assurances/INS-4/documents').flush([{fileId:'3d6db70c-3ec3-4f15-a9ec-2c79137d7ef1',originalName:'consentement.pdf',documentType:'CONSENTEMENT_ASSURANCE',uploadedAt:'2026-12-06T00:00:00Z'}]);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Contrats d’assurance');
     expect(fixture.nativeElement.textContent).toContain('CRD-2');

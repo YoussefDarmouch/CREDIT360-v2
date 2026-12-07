@@ -1,5 +1,14 @@
 # État de développement — CRÉDIT 360° V2
 
+## UC-055 — Consentement d'assurance dédié (7 décembre 2026)
+
+- Cause confirmée : `GET /assurances/{reference}/documents` listait toutes les pièces actives du dossier via `submitted_documents`; `subscribeInsurance` acceptait tout fichier actif du même dossier, sans prouver qu'il s'agissait du consentement d'assurance.
+- Correction : le formulaire importe désormais le consentement signé en PDF/JPG/PNG (5 Mio max) sur `POST /assurances/{reference}/consentement`. Le backend réutilise le stockage privé/validation existant et lie le fichier à `credit_insurances.consent_file_id`, association dédiée de type `CONSENTEMENT_ASSURANCE`. La lecture ne retourne que le fichier lié à la proposition; la souscription exige cette FK, un fichier `READY`, UC-055, le bon périmètre et l'état `PROPOSEE`. Les soumissions répétées sont refusées par le verrou et le contrôle de transition. L'import et la souscription sont audités; capital, taux et prime snapshots sont conservés.
+- Aucun changement de migration n'est nécessaire : V007 a déjà la FK `credit_insurances.consent_file_id` vers `stored_files`. Aucun état de consentement ou transition métier supplémentaire n'a été introduit.
+- Tests ajoutés/adaptés : refus d'une pièce ordinaire du dossier, import du consentement dédié, liste filtrée, préservation des snapshots, audit et refus d'une seconde souscription; test Angular HTTP/DOM de l'import et de la souscription; scénario BDD UC-055 actualisé.
+- Vérifications réussies : `mvnw -ntp clean test-compile` avec Microsoft JDK 21.0.13.1 (**BUILD SUCCESS**); tests backend ciblés `PostDisbursementRoleSecurityTest,PostDisbursementCalculationTest` (**23 réussis**, 0 échec/erreur); suite Angular `npm.cmd test` (**75 réussis**); `npm.cmd run build` (**réussi**, bundle initial 660,41 kB, avertissement du budget de 500 kB).
+- Le processus terminal par défaut utilise Oracle Java 17; les commandes Maven doivent définir `JAVA_HOME` vers le JDK Microsoft 21. Les variables `CREDIT360_TEST_*` sont absentes de l'environnement agent, donc `DossierIntegrationTest.insuranceRequiresConfiguredRateAndRecordedConsentBeforeResponsibleActivation` n'a pas été exécuté. Le lancer depuis la session PowerShell SQL configurée avec : `$env:JAVA_HOME='C:\Program Files\Microsoft\jdk-21.0.13.103-hotspot'; $env:PATH="$env:JAVA_HOME\bin;$env:PATH"; .\mvnw.cmd -ntp "-Dtest=DossierIntegrationTest#insuranceRequiresConfiguredRateAndRecordedConsentBeforeResponsibleActivation" test`. Le profil test protège sa cible et exige `credit360_test`. Aucun accès à `credit360_db` ni aucune migration n'a été effectué.
+
 ## UC-070 — Cycle de vie du catalogue d'assurance (7 décembre 2026)
 
 - Le catalogue d'administration permet de consulter, créer, modifier, désactiver, réactiver et demander la suppression d'un taux. L'API et la page sont réservées à l'ADMINISTRATEUR avec UC-070 effectif.

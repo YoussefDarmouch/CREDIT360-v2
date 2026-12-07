@@ -18,7 +18,7 @@ export interface ReleaseCreditOption { reference:string; applicationReference:st
 export interface CollateralOption { id:number; creditReference:string; collateralType:string; description:string; status:string; }
 export interface InsuranceCreditOption { reference:string; applicationReference:string; clientName:string; outstandingPrincipal:number; currency:string; }
 export interface InsuranceTypeOption { insuranceType:string; displayName:string; annualPremiumRate:number; }
-export interface ConsentDocumentOption { fileId:string; originalName:string; requirementLabel:string; uploadedAt:string; }
+export interface ConsentDocumentOption { fileId:string; originalName:string; documentType:string; uploadedAt:string; }
 export interface PostTopUpRequest { creditReference:string; newApplicationReference:string; newFinancingAmount:number; feesAmount:number; insuranceAmount:number; settlementAllocations:SettlementAllocation[]; }
 
 @Injectable({providedIn:'root'})
@@ -45,6 +45,7 @@ export class PostDisbursementApiService {
   insuranceCredits():Observable<InsuranceCreditOption[]>{return this.http.get<InsuranceCreditOption[]>(`${this.base}/assurances/credits`);}
   insuranceTypes():Observable<InsuranceTypeOption[]>{return this.http.get<InsuranceTypeOption[]>(`${this.base}/assurances/types`);}
   consentDocuments(reference:string):Observable<ConsentDocumentOption[]>{return this.http.get<ConsentDocumentOption[]>(`${this.base}/assurances/${encodeURIComponent(reference)}/documents`);}
+  uploadInsuranceConsent(reference:string,file:File):Observable<ConsentDocumentOption>{const form=new FormData();form.append('file',file);return this.http.post<ConsentDocumentOption>(`${this.base}/assurances/${encodeURIComponent(reference)}/consentement`,form);}
   proposeInsurance(creditReference:string,insuranceType:string,insuredCapital:number):Observable<CreditInsurance>{return this.http.post<CreditInsurance>(`${this.base}/assurances`,{creditReference,insuranceType,insuredCapital});}
   subscribeInsurance(reference:string,consentFileId:string):Observable<CreditInsurance>{return this.http.post<CreditInsurance>(`${this.base}/assurances/${encodeURIComponent(reference)}/souscrire`,{consentFileId});}
   activateInsurance(reference:string):Observable<CreditInsurance>{return this.http.post<CreditInsurance>(`${this.base}/assurances/${encodeURIComponent(reference)}/activer`,{});}

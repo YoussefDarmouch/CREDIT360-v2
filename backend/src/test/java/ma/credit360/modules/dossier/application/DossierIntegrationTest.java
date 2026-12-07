@@ -652,12 +652,27 @@ class DossierIntegrationTest {
                 new InsuranceProposalRequest(fixture.creditReference(), type, new BigDecimal("120000.00")));
         assertThat(proposed.status()).isEqualTo("PROPOSEE");
         assertThat(proposed.monthlyPremium()).isEqualByComparingTo("350.00");
+        var dossierDocument = postDisbursement.insuranceConsentDocuments(counselor, true, proposed.reference());
+        assertThat(dossierDocument).isEmpty();
         assertThatThrownBy(() -> postDisbursement.subscribeInsurance(counselor, true, proposed.reference(),
                 new InsuranceSubscribeRequest(UUID.randomUUID())))
                 .isInstanceOfSatisfying(DossierException.class, ex -> assertThat(ex.getCode()).isEqualTo("INSURANCE_CONSENT_REQUIRED"));
+        assertThatThrownBy(() -> postDisbursement.subscribeInsurance(counselor, true, proposed.reference(),
+                new InsuranceSubscribeRequest(consentFileId)))
+                .isInstanceOfSatisfying(DossierException.class, ex -> assertThat(ex.getCode()).isEqualTo("INSURANCE_CONSENT_REQUIRED"));
         assertThat(jdbc.queryForObject("SELECT status_code FROM dbo.credit_insurances WHERE id=?", String.class, proposed.id())).isEqualTo("PROPOSEE");
-        var subscribed = postDisbursement.subscribeInsurance(counselor, true, proposed.reference(), new InsuranceSubscribeRequest(consentFileId));
+        var uploadedConsent = postDisbursement.uploadInsuranceConsent(counselor, true, proposed.reference(),
+                new MockMultipartFile("file", "consentement-assurance.pdf", "application/pdf", "%PDF-1.7\\nconsent\\n%%EOF".getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
+        assertThat(uploadedConsent.documentType()).isEqualTo("CONSENTEMENT_ASSURANCE");
+        var consentOptions = postDisbursement.insuranceConsentDocuments(counselor, true, proposed.reference());
+        assertThat(consentOptions).containsExactly(uploadedConsent);
+        var subscribed = postDisbursement.subscribeInsurance(counselor, true, proposed.reference(), new InsuranceSubscribeRequest(uploadedConsent.fileId()));
         assertThat(subscribed.status()).isEqualTo("SOUSCRITE");
+        assertThat(subscribed.insuredCapital()).isEqualByComparingTo(proposed.insuredCapital());
+        assertThat(subscribed.annualPremiumRate()).isEqualByComparingTo(proposed.annualPremiumRate());
+        assertThat(subscribed.monthlyPremium()).isEqualByComparingTo(proposed.monthlyPremium());
+        assertThatThrownBy(() -> postDisbursement.subscribeInsurance(counselor, true, proposed.reference(), new InsuranceSubscribeRequest(uploadedConsent.fileId())))
+                .isInstanceOfSatisfying(DossierException.class, ex -> assertThat(ex.getCode()).isEqualTo("INSURANCE_NOT_PROPOSED"));
         assertThat(postDisbursement.activateInsurance(responsible, proposed.reference()).status()).isEqualTo("ACTIVE");
         assertThat(postDisbursement.cancelInsurance(responsible, proposed.reference(), new ma.credit360.modules.credit.api.dto.InsuranceCancelRequest("Fin de couverture demandée" )).status()).isEqualTo("RESILIEE");
         var deletion = postDisbursement.deleteInsuranceRate(administrator, type, updatedRate.version());
@@ -674,7 +689,8 @@ class DossierIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.credit_insurances WHERE insurance_type=?", Integer.class, type)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.credit_insurance_rate_history WHERE insurance_type=?", Integer.class, type)).isEqualTo(4);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.audit_logs WHERE entity_type=N'INSURANCE_RATE' AND entity_reference=? AND action_code IN (N'INSURANCE_RATE_CREATED',N'INSURANCE_RATE_UPDATED',N'INSURANCE_RATE_DELETE_BLOCKED',N'INSURANCE_RATE_DEACTIVATED',N'INSURANCE_RATE_REACTIVATED')", Integer.class, type)).isEqualTo(5);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.audit_logs WHERE entity_type=N'CREDIT_INSURANCE' AND entity_reference=?", Integer.class, proposed.reference())).isEqualTo(4);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.audit_logs WHERE entity_type=N'CREDIT_INSURANCE' AND entity_reference=?", Integer.class, proposed.reference())).isEqualTo(5);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.audit_logs WHERE entity_type=N'CREDIT_INSURANCE' AND entity_reference=? AND action_code=N'INSURANCE_CONSENT_UPLOADED'", Integer.class, proposed.reference())).isEqualTo(1);
     }
 
     @Test

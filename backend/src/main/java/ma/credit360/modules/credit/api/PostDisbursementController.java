@@ -15,6 +15,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.validation.Valid;
 
 @Validated
@@ -108,6 +109,9 @@ public class PostDisbursementController {
     @GetMapping("/assurances/{reference}/documents")
     @PreAuthorize("hasAnyRole('CONSEILLER','ANALYSTE','RESPONSABLE','ADMINISTRATEUR') and hasAuthority('UC-071')")
     public List<ConsentDocumentOptionDto> consentDocuments(@AuthenticationPrincipal Jwt jwt,Authentication auth,@PathVariable String reference) { return service.insuranceConsentDocuments(id(jwt),advisor(auth),reference); }
+    @PostMapping(value="/assurances/{reference}/consentement",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('CONSEILLER','RESPONSABLE','ADMINISTRATEUR') and hasAuthority('UC-055')")
+    public ConsentDocumentOptionDto uploadInsuranceConsent(@AuthenticationPrincipal Jwt jwt,Authentication auth,@PathVariable String reference,@RequestPart("file") MultipartFile file) { return service.uploadInsuranceConsent(id(jwt),advisor(auth),reference,file); }
     @PostMapping("/assurances/{reference}/activer")
     @PreAuthorize("hasAnyRole('RESPONSABLE','ADMINISTRATEUR') and hasAuthority('UC-056')")
     public InsuranceDto activate(@AuthenticationPrincipal Jwt jwt,@PathVariable String reference) { return service.activateInsurance(id(jwt),reference); }

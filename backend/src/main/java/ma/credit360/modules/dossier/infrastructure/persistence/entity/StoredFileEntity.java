@@ -33,4 +33,5 @@ public class StoredFileEntity {
     public long getSizeBytes() { return sizeBytes; }
     public byte[] getSha256() { return sha256 == null ? null : sha256.clone(); }
     public String getScanStatus() { return scanStatus; }
+    public OffsetDateTime getCreatedAt() { return createdAt; }
 }

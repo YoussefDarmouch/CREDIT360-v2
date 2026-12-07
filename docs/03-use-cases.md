@@ -764,6 +764,8 @@ Tous les UC sont des spécifications V2 proposées. Les règles RG et décisions
 **Déclencheur :** POST /assurances/{ref}/souscrire  
 **Préconditions :** PROPOSEE et consentement documenté.
 
+Le document de consentement est importé pour la proposition concernée via `POST /assurances/{ref}/consentement` (multipart `file`). Il reçoit le type `CONSENTEMENT_ASSURANCE` et est rattaché par `credit_insurances.consent_file_id`; les justificatifs `submitted_documents` du dossier ne sont pas des consentements d'assurance. La souscription exige ce fichier lié, disponible (`READY`) et dans l'état PROPOSEE. Une seconde souscription est refusée par le contrôle d'état.
+
 **Nominal :** identifier l’acteur, valider les données et les droits applicables, exécuter souscrire assurance, retourner le résultat.
 
 **Postcondition :** SOUSCRITE.

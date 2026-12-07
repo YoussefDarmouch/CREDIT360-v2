@@ -210,11 +210,12 @@ interface AllocationInput { principalAmount: number | null; interestAmount: numb
                 <p>{{ i.creditReference }} · Capital {{ i.insuredCapital | number:'1.2-2' }} MAD · Taux {{ i.annualPremiumRate }} % · Prime {{ i.monthlyPremium | number:'1.2-2' }} MAD/mois</p>
               </div><div class="action">
                 @if (i.status === 'PROPOSEE' && canCounselorOrHigher && auth.hasPermission('UC-055')) {
-                  <label>Document de consentement
-                    <select [(ngModel)]="consentSelections[i.reference]"><option value="">Sélectionner un document du dossier</option>
-                      @for (document of consentDocumentsFor(i.reference); track document.fileId) { <option [value]="document.fileId">{{ document.requirementLabel }} · {{ document.originalName }}</option> }
-                    </select>
+                  <label>Consentement signé à l’assurance (PDF, JPG ou PNG · 5 Mio maximum)
+                    <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" (change)="uploadConsent(i,$event)">
                   </label>
+                  @for (document of consentDocumentsFor(i.reference); track document.fileId) {
+                    <small class="consent-file">{{ document.documentType === 'CONSENTEMENT_ASSURANCE' ? 'Consentement signé à l’assurance' : document.documentType }} : {{ document.originalName }}</small>
+                  }
                   <button [disabled]="!consentSelections[i.reference]" (click)="subscribe(i)">Enregistrer le consentement et souscrire</button>
                 }
                 @if (i.status === 'SOUSCRITE' && canResponsibleOrAdmin && auth.hasPermission('UC-056')) { <button (click)="activate(i)">Activer</button> }
@@ -451,8 +452,24 @@ export class PostDisbursementPageComponent implements OnInit {
   subscribe(value: CreditInsurance): void {
     if (!this.canCounselorOrHigher || !this.auth.hasPermission('UC-055')) return;
     const fileId = this.consentSelections[value.reference];
-    if (!fileId) { this.failMessage('Sélectionnez le document attestant le consentement.'); return; }
+    if (!fileId) { this.failMessage('Importez le consentement signé de cette proposition avant la souscription.'); return; }
     this.run(this.api.subscribeInsurance(value.reference, fileId), 'Consentement enregistré et assurance souscrite.');
+  }
+  uploadConsent(value: CreditInsurance, event: Event): void {
+    if (!this.canCounselorOrHigher || !this.auth.hasPermission('UC-055')) return;
+    const input=event.target as HTMLInputElement;
+    const file=input.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) { this.failMessage('Le consentement doit faire 5 Mio maximum.'); input.value=''; return; }
+    this.error=''; this.message='';
+    this.api.uploadInsuranceConsent(value.reference,file).subscribe({
+      next: document => {
+        this.consentDocuments={...this.consentDocuments,[value.reference]:[document]};
+        this.consentSelections={...this.consentSelections,[value.reference]:document.fileId};
+        this.message='Consentement signé importé et rattaché à la proposition.';
+        input.value='';
+      }, error: error => this.fail(error),
+    });
   }
   activate(value: CreditInsurance): void { if (!this.canResponsibleOrAdmin || !this.auth.hasPermission('UC-056')) return; this.run(this.api.activateInsurance(value.reference), 'Assurance activée.'); }
   cancel(value: CreditInsurance): void {
@@ -466,7 +483,10 @@ export class PostDisbursementPageComponent implements OnInit {
     if (!this.auth.hasPermission('UC-055')) return;
     for (const insurance of this.insurances.filter(value => value.status === 'PROPOSEE')) {
       this.api.consentDocuments(insurance.reference).subscribe({
-        next: documents => this.consentDocuments = { ...this.consentDocuments, [insurance.reference]: documents },
+        next: documents => {
+          this.consentDocuments = { ...this.consentDocuments, [insurance.reference]: documents };
+          if (documents.length === 1) this.consentSelections = { ...this.consentSelections, [insurance.reference]: documents[0].fileId };
+        },
         error: error => this.fail(error),
       });
     }

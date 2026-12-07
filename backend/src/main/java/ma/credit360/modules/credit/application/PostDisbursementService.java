@@ -57,12 +57,14 @@ import ma.credit360.modules.credit.api.dto.TopUpInstallmentDto;
 import ma.credit360.modules.credit.api.dto.ReleaseCreditOptionDto;
 import ma.credit360.modules.dossier.application.DossierException;
 import ma.credit360.modules.dossier.application.PrivateFileStorage;
+import ma.credit360.modules.dossier.application.UploadContentValidator;
 import ma.credit360.modules.dossier.application.VerifiedUpload;
 import ma.credit360.modules.dossier.infrastructure.persistence.repository.StoredFileRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class PostDisbursementService {
@@ -73,15 +75,17 @@ public class PostDisbursementService {
     private final AuditService audit;
     private final StoredFileRepository storedFiles;
     private final PrivateFileStorage storage;
+    private final UploadContentValidator uploadValidator;
     private final PostOctroiPdfGenerator pdf;
     private final FinancialAuthorizationRepository financialAuthorizations;
     private final CreditLifecycleService lifecycle;
 
     public PostDisbursementService(JdbcTemplate jdbc, UserRepository users, EffectivePermissionService permissions,
-            AuditService audit, StoredFileRepository storedFiles, PrivateFileStorage storage, PostOctroiPdfGenerator pdf,
+            AuditService audit, StoredFileRepository storedFiles, PrivateFileStorage storage,
+            UploadContentValidator uploadValidator, PostOctroiPdfGenerator pdf,
             FinancialAuthorizationRepository financialAuthorizations, CreditLifecycleService lifecycle) {
         this.jdbc = jdbc; this.users = users; this.permissions = permissions; this.audit = audit;
-        this.storedFiles = storedFiles; this.storage = storage; this.pdf = pdf;
+        this.storedFiles = storedFiles; this.storage = storage; this.uploadValidator = uploadValidator; this.pdf = pdf;
         this.financialAuthorizations = financialAuthorizations;
         this.lifecycle = lifecycle;
     }
@@ -364,10 +368,28 @@ public class PostDisbursementService {
     @Transactional(readOnly=true)
     public List<ConsentDocumentOptionDto> insuranceConsentDocuments(long actorId, boolean advisorScope, String reference) {
         require(actorId,"UC-071"); InsuranceRow insurance=lockInsurance(reference,actorId,advisorScope);
-        return jdbc.query("SELECT sf.id,sf.original_name,ar.label_snapshot,CONVERT(varchar(40),sd.uploaded_at,127) FROM dbo.submitted_documents sd "
-                + "JOIN dbo.stored_files sf ON sf.id=sd.file_id JOIN dbo.application_requirements ar ON ar.id=sd.requirement_id "
-                + "WHERE sd.application_id=? AND sd.removed_at IS NULL AND sf.scan_status=N'READY' ORDER BY sd.uploaded_at DESC,sd.id DESC",
-                (rs,n)->new ConsentDocumentOptionDto(UUID.fromString(rs.getString(1)),rs.getString(2),rs.getString(3),parseOffset(rs.getString(4))),insurance.applicationId());
+        if (insurance.consentFileId() == null) return List.of();
+        return jdbc.query("SELECT sf.id,sf.original_name,N'CONSENTEMENT_ASSURANCE',CONVERT(varchar(40),sf.created_at,127) "
+                + "FROM dbo.stored_files sf WHERE sf.id=? AND sf.scan_status=N'READY'",
+                (rs,n)->new ConsentDocumentOptionDto(UUID.fromString(rs.getString(1)),rs.getString(2),rs.getString(3),parseOffset(rs.getString(4))),insurance.consentFileId());
+    }
+
+    @Transactional
+    public ConsentDocumentOptionDto uploadInsuranceConsent(long actorId, boolean advisorScope, String reference, MultipartFile multipart) {
+        require(actorId,"UC-055");
+        InsuranceRow insurance=lockInsurance(reference,actorId,advisorScope);
+        if (!"PROPOSEE".equals(insurance.status())) throw conflict("INSURANCE_NOT_PROPOSED","Le consentement ne peut être rattaché qu’à une proposition d’assurance.");
+        if (multipart == null || multipart.isEmpty()) throw bad("INSURANCE_CONSENT_REQUIRED","Le consentement signé est obligatoire.");
+        if (multipart.getSize() > UploadContentValidator.MAX_BYTES) throw new DossierException(HttpStatus.PAYLOAD_TOO_LARGE,"FILE_TOO_LARGE","Le fichier dépasse la taille maximale de 5 Mio.");
+        VerifiedUpload verified;
+        try { verified=uploadValidator.validate(multipart.getOriginalFilename(),multipart.getBytes()); }
+        catch (java.io.IOException ex) { throw new DossierException(HttpStatus.BAD_REQUEST,"FILE_READ_FAILED","Le fichier de consentement n’a pas pu être lu."); }
+        PrivateFileStorage.StoredContent stored=storage.store(verified);
+        storedFiles.saveAndFlush(stored.metadata());
+        int updated=jdbc.update("UPDATE dbo.credit_insurances SET consent_file_id=? WHERE id=? AND status_code=N'PROPOSEE'",stored.metadata().getId(),insurance.id());
+        if (updated != 1) throw conflict("INSURANCE_CHANGED","La proposition a changé; rechargez les données puis réessayez.");
+        audit.recordAdministrative(actorId,"INSURANCE_CONSENT_UPLOADED","CREDIT_INSURANCE",reference,"{\"documentType\":\"INSURANCE_CONSENT\"}");
+        return new ConsentDocumentOptionDto(stored.metadata().getId(),stored.metadata().getOriginalName(),"CONSENTEMENT_ASSURANCE",stored.metadata().getCreatedAt());
     }
 
     @Transactional
@@ -443,7 +465,7 @@ public class PostDisbursementService {
     public InsuranceDto subscribeInsurance(long actorId,boolean advisorScope,String reference,InsuranceSubscribeRequest request) {
         require(actorId,"UC-055"); InsuranceRow row=lockInsurance(reference,actorId,advisorScope);
         if(!"PROPOSEE".equals(row.status())) throw conflict("INSURANCE_NOT_PROPOSED","Seule une assurance proposée peut être souscrite.");
-        Boolean consent=jdbc.queryForObject("SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.submitted_documents sd WHERE sd.application_id=? AND sd.file_id=? AND sd.removed_at IS NULL) THEN 1 ELSE 0 END",Boolean.class,row.applicationId(),request.consentFileId());
+        Boolean consent=jdbc.queryForObject("SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.stored_files sf JOIN dbo.credit_insurances ci ON ci.consent_file_id=sf.id WHERE ci.id=? AND ci.application_id=? AND sf.id=? AND sf.scan_status=N'READY') THEN 1 ELSE 0 END",Boolean.class,row.id(),row.applicationId(),request.consentFileId());
         if(!Boolean.TRUE.equals(consent)) throw conflict("INSURANCE_CONSENT_REQUIRED","Le consentement doit être versé dans les pièces du dossier lié.");
         int changed=jdbc.update("UPDATE dbo.credit_insurances SET status_code=N'SOUSCRITE',consent_file_id=?,subscribed_at=? WHERE id=? AND status_code=N'PROPOSEE'",request.consentFileId(),now(),row.id());
         if(changed!=1) throw conflict("INSURANCE_CHANGED","L'assurance a changé; rechargez les données puis réessayez.");
@@ -574,8 +596,8 @@ public class PostDisbursementService {
                 rs -> { if(!rs.next()) throw notFound("INSURANCE_NOT_FOUND","Assurance introuvable."); return new InsuranceDto(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getString(4),rs.getString(5),rs.getBigDecimal(6),rs.getBigDecimal(7),rs.getBigDecimal(8),rs.getString(9),rs.getString(10),rs.getString(11)==null?null:parseOffset(rs.getString(11)),rs.getString(12)==null?null:java.time.LocalDate.parse(rs.getString(12))); },id);
     }
     private InsuranceRow lockInsurance(String reference,long actorId,boolean advisorScope) {
-        InsuranceRow row=jdbc.query("SELECT ci.id,ci.application_id,ci.credit_id,ci.status_code,c.status_code,a.created_by_user_id FROM dbo.credit_insurances ci WITH (UPDLOCK,ROWLOCK) JOIN dbo.credit_applications a ON a.id=ci.application_id LEFT JOIN dbo.credits c ON c.id=ci.credit_id WHERE ci.reference=? AND (?=0 OR a.created_by_user_id=?)",
-                rs->rs.next()?new InsuranceRow(rs.getLong(1),rs.getLong(2),rs.getObject(3)==null?null:rs.getLong(3),rs.getString(4),rs.getString(5),rs.getLong(6)):null,reference,advisorScope?1:0,actorId);
+        InsuranceRow row=jdbc.query("SELECT ci.id,ci.application_id,ci.credit_id,ci.status_code,c.status_code,a.created_by_user_id,ci.consent_file_id FROM dbo.credit_insurances ci WITH (UPDLOCK,ROWLOCK) JOIN dbo.credit_applications a ON a.id=ci.application_id LEFT JOIN dbo.credits c ON c.id=ci.credit_id WHERE ci.reference=? AND (?=0 OR a.created_by_user_id=?)",
+                rs->rs.next()?new InsuranceRow(rs.getLong(1),rs.getLong(2),rs.getObject(3)==null?null:rs.getLong(3),rs.getString(4),rs.getString(5),rs.getLong(6),rs.getObject(7)==null?null:UUID.fromString(rs.getString(7))):null,reference,advisorScope?1:0,actorId);
         if(row==null) throw notFound("INSURANCE_NOT_FOUND","Assurance introuvable dans votre périmètre."); return row;
     }
     private ReleaseRow lockRelease(String reference) {
@@ -670,7 +692,7 @@ public class PostDisbursementService {
     private record CollateralRow(long id,long creditId,String creditReference,String creditStatus,long creatorId) { }
     private record ReleaseRow(long id,long collateralId,long requestedBy,String status,String reason,OffsetDateTime createdAt,OffsetDateTime decidedAt,boolean certificate) { }
     private record RateRow(String name,BigDecimal rate,boolean active,byte[] version) { }
-    private record InsuranceRow(long id,long applicationId,Long creditId,String status,String creditStatus,long creatorId) { }
+    private record InsuranceRow(long id,long applicationId,Long creditId,String status,String creditStatus,long creatorId,UUID consentFileId) { }
     private record ApplicationLink(long id,long clientId,long creatorId,BigDecimal requestedAmount) { }
     private record TopUpRow(long id,String reference,long oldCreditId,String creditReference,long newApplicationId,String newApplicationReference,long requesterId,Long deciderId,BigDecimal outstandingSnapshot,BigDecimal financing,BigDecimal fees,BigDecimal insurance,String status,OffsetDateTime createdAt,OffsetDateTime decidedAt) { }
     public record Download(String name,byte[] bytes) { }

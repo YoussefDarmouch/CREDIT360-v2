@@ -51,6 +51,8 @@ class PostDisbursementRoleSecurityTest {
     void analystCannotSubscribeInsuranceEvenIfMutationPermissionWasGranted() {
         assertThatThrownBy(() -> controller.subscribe(jwt(), auth("ROLE_ANALYSTE", "UC-055"), "INS-1", null))
                 .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> controller.uploadInsuranceConsent(jwt(), auth("ROLE_ANALYSTE", "UC-055"), "INS-1", null))
+                .isInstanceOf(AccessDeniedException.class);
         verifyNoInteractions(service);
     }
 
