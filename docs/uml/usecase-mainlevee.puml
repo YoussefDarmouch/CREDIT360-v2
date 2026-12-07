@@ -1,0 +1,21 @@
+@startuml
+left to right direction
+actor "Conseiller" as C
+actor "Administrateur" as M
+actor "Responsable" as R
+rectangle "Mainlevee" {
+  usecase "UC-050 — Demander mainlevée" as UC_050
+  usecase "UC-051 — Valider mainlevée" as UC_051
+  usecase "UC-052 — Refuser mainlevée" as UC_052
+  usecase "UC-053 — Délivrer mainlevée" as UC_053
+}
+C --> UC_050
+R --> UC_050
+M --> UC_050
+R --> UC_051
+M --> UC_051
+R --> UC_052
+M --> UC_052
+R --> UC_053
+M --> UC_053
+@enduml

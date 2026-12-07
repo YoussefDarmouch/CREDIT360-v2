@@ -1,0 +1,84 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, OnInit, inject } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { ClientApiService, ClientRecord } from '../../core/services/client-api.service';
+import { DossierApiService } from '../../core/services/dossier-api.service';
+import { CreditProduct, SimulationApiService, SimulationRecord } from '../../core/services/simulation-api.service';
+
+@Component({
+  selector: 'c360-new-application',
+  standalone: true,
+  imports: [FormsModule, RouterLink],
+  template: `
+    <section class="heading"><div><p class="eyebrow">MES DOSSIERS</p><h1>Nouveau dossier</h1><p>Un brouillon sera créé à partir d’une simulation enregistrée.</p></div></section>
+    @if (error) { <div class="notice error" role="alert">{{ error }}</div> }
+    @if (loading) { <p class="state" role="status">Chargement des clients, produits et simulations…</p> }
+    @else {
+      <section class="panel"><form (ngSubmit)="create()"><div class="form-grid">
+        <label>Client accessible
+          <select name="clientId" [(ngModel)]="clientId" (ngModelChange)="simulationId = null" required>
+            <option [ngValue]="null">Sélectionner un client</option>
+            @for (client of clients; track client.id) { <option [ngValue]="client.id">{{ client.firstName }} {{ client.lastName }} — {{ client.nationalId }}</option> }
+          </select>
+          @if (clients.length === 0) { <small>Aucun client accessible. Créez ou recherchez un client avant de continuer.</small> }
+        </label>
+        <label>Simulation compatible
+          <select name="simulationId" [(ngModel)]="simulationId" required [disabled]="clientId === null">
+            <option [ngValue]="null">Sélectionner une simulation</option>
+            @for (simulation of compatibleSimulations; track simulation.id) { <option [ngValue]="simulation.id">{{ simulation.productLabel }} — {{ simulation.principalAmount }} MAD, {{ simulation.durationMonths }} mois</option> }
+          </select>
+          @if (clientId !== null && compatibleSimulations.length === 0) { <small>Aucune simulation non rattachée et compatible n’est disponible pour ce client.</small> }
+        </label>
+      </div>
+      @if (selectedSimulation; as simulation) { <div class="summary"><strong>{{ simulation.productLabel }}</strong><span>Capital : {{ simulation.principalAmount }} MAD</span><span>Durée : {{ simulation.durationMonths }} mois</span><span>Taux annuel nominal : {{ simulation.annualRate }} %</span><span>Mensualité indicative : {{ simulation.monthlyPayment }} MAD</span></div> }
+      <div class="actions"><a class="secondary" routerLink="/dossiers">Annuler</a><button class="primary" type="submit" [disabled]="saving || !canCreate">{{ saving ? 'Création…' : 'Créer le brouillon' }}</button></div></form></section>
+    }
+  `,
+  styles: [`
+    :host{display:block}.heading{margin-bottom:1rem}.heading h1{margin:.3rem 0;color:var(--color-navy)}.heading p:last-child{margin:0;color:var(--color-secondary)}.eyebrow{margin:0;color:var(--color-primary);font-size:.7rem;font-weight:800;letter-spacing:.1em}.panel{padding:clamp(1rem,2vw,1.5rem);border:1px solid var(--color-border);border-radius:.85rem;background:var(--color-surface);box-shadow:0 8px 26px #10203f0d}.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:1rem}.form-grid label{display:grid;gap:.4rem;color:var(--color-secondary);font-size:.84rem;font-weight:650}.form-grid select{min-height:2.7rem;padding:.5rem;border:1px solid var(--color-border);border-radius:.5rem;background:white;font:inherit}.form-grid small{font-weight:400;color:var(--color-muted)}.summary{display:flex;flex-wrap:wrap;gap:.55rem 1rem;margin-top:1.2rem;padding:1rem;border-radius:.65rem;background:#f8fafc;color:var(--color-secondary);font-size:.82rem}.summary strong{width:100%;color:var(--color-navy)}.actions{display:flex;justify-content:flex-end;gap:.6rem;margin-top:1.2rem}.primary,.secondary{padding:.68rem .95rem;border-radius:.5rem;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}.primary{border:1px solid var(--color-primary);background:var(--color-primary);color:white}.primary:disabled{opacity:.55}.secondary{border:1px solid var(--color-border);background:white;color:var(--color-text)}.notice{padding:.8rem;border-radius:.5rem;margin-bottom:1rem}.notice.error{background:var(--color-danger-light);color:var(--color-danger)}.state{text-align:center;color:var(--color-muted);padding:1.3rem}
+  `],
+})
+export class NewApplicationComponent implements OnInit {
+  private readonly clientsApi = inject(ClientApiService);
+  private readonly simulationsApi = inject(SimulationApiService);
+  private readonly dossiersApi = inject(DossierApiService);
+  private readonly router = inject(Router);
+  clients: ClientRecord[] = [];
+  products: CreditProduct[] = [];
+  simulations: SimulationRecord[] = [];
+  clientId: number | null = null;
+  simulationId: number | null = null;
+  loading = true;
+  saving = false;
+  error = '';
+
+  get compatibleSimulations(): SimulationRecord[] {
+    if (this.clientId === null) return [];
+    return this.simulations.filter(sim => sim.clientId === this.clientId && !sim.applicationId &&
+      this.products.some(product => product.code === sim.productCode && product.active &&
+        Number(sim.annualRate) === Number(product.annualRate) &&
+        Number(sim.principalAmount) >= Number(product.minAmount) && Number(sim.principalAmount) <= Number(product.maxAmount) &&
+        sim.durationMonths >= product.minDurationMonths && sim.durationMonths <= product.maxDurationMonths));
+  }
+  get selectedSimulation(): SimulationRecord | undefined { return this.compatibleSimulations.find(sim => sim.id === this.simulationId); }
+  get canCreate(): boolean { return this.clientId !== null && this.selectedSimulation !== undefined; }
+
+  ngOnInit(): void {
+    let remaining = 3;
+    const done = (): void => { remaining--; if (remaining === 0) this.loading = false; };
+    this.clientsApi.search('', 0, 100).subscribe({ next: page => { this.clients = page.content; done(); }, error: err => { this.error = this.message(err, 'Les clients accessibles n’ont pas pu être chargés.'); done(); } });
+    this.simulationsApi.activeProducts().subscribe({ next: items => { this.products = items.filter(item => item.active); done(); }, error: err => { this.error = this.message(err, 'Le catalogue des produits actifs n’a pas pu être chargé.'); done(); } });
+    this.simulationsApi.history(0, 100).subscribe({ next: page => { this.simulations = page.content; done(); }, error: err => { this.error = this.message(err, 'Les simulations enregistrées n’ont pas pu être chargées.'); done(); } });
+  }
+  create(): void {
+    if (!this.canCreate || this.clientId === null || this.simulationId === null) return;
+    this.error = ''; this.saving = true;
+    this.dossiersApi.create(this.clientId, this.simulationId).subscribe({ next: dossier => {
+      this.saving = false; void this.router.navigate(['/dossiers', dossier.reference]);
+    }, error: err => { this.saving = false; this.error = this.message(err, 'Le brouillon n’a pas pu être créé.'); } });
+  }
+  private message(error: unknown, fallback: string): string {
+    return error instanceof HttpErrorResponse && typeof error.error?.message === 'string' ? error.error.message : fallback;
+  }
+}

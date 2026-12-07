@@ -1,0 +1,14 @@
+@startuml
+left to right direction
+actor "Analyste" as A
+actor "Conseiller" as C
+actor "Administrateur" as M
+actor "Responsable" as R
+rectangle "Dashboard" {
+  usecase "UC-060 — Consulter indicateurs" as UC_060
+}
+C --> UC_060
+A --> UC_060
+R --> UC_060
+M --> UC_060
+@enduml

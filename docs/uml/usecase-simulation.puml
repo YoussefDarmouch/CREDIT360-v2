@@ -1,0 +1,20 @@
+@startuml
+left to right direction
+actor "Analyste" as A
+actor "Conseiller" as C
+actor "Administrateur" as M
+actor "Responsable" as R
+rectangle "Simulation" {
+  usecase "UC-010 — Simuler crédit" as UC_010
+  usecase "Consulter son historique UC-010" as UC_010_HISTORY
+}
+C --> UC_010
+A --> UC_010
+R --> UC_010
+M --> UC_010
+C --> UC_010_HISTORY
+A --> UC_010_HISTORY
+R --> UC_010_HISTORY
+M --> UC_010_HISTORY
+UC_010 .> UC_010_HISTORY : <<extension de conception>>
+@enduml

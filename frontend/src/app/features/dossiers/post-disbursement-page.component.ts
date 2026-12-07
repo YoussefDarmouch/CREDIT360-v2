@@ -1,0 +1,514 @@
+import { Component, OnInit, inject } from '@angular/core';
+import { DatePipe, DecimalPipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
+import { forkJoin, of } from 'rxjs';
+import { AuthService } from '../../core/auth/auth.service';
+import {
+  CollateralOption, ConsentDocumentOption, CreditInsurance, Delinquency, InsuranceCreditOption,
+  InsuranceTypeOption, PostDisbursementApiService, PostTopUpRequest, ReleaseCreditOption,
+  ReleaseRequest, TopUp, TopUpApplicationOption, TopUpCreditOption, TopUpInstallment,
+  TopUpSimulationResult,
+} from '../../core/services/post-disbursement-api.service';
+
+interface AllocationInput { principalAmount: number | null; interestAmount: number | null; }
+
+@Component({
+  selector: 'c360-post-disbursement-page',
+  standalone: true,
+  imports: [DatePipe, DecimalPipe, FormsModule],
+  template: `
+    <section class="heading">
+      <p class="eyebrow">SUIVI APRÈS MISE EN PLACE</p>
+      <h1>{{ title }}</h1>
+      <p>Les opérations financières sont simulées et historisées dans le périmètre autorisé.</p>
+    </section>
+
+    @if (error) { <div class="notice error" role="alert">{{ error }}</div> }
+    @if (message) { <div class="notice success" role="status">{{ message }}</div> }
+    @if (loading) { <p role="status">Chargement des données…</p> }
+    @else {
+      @if (section === 'impayes') {
+        <section class="panel">
+          <label class="check"><input type="checkbox" [(ngModel)]="includeClosed" (change)="load()"> Inclure les retards régularisés</label>
+          @if (delinquencies.length === 0) { <p class="empty">Aucun échéancier en retard dans votre périmètre.</p> }
+          @for (d of delinquencies; track d.installmentId) {
+            <article class="row">
+              <div><strong>{{ d.clientName }} · {{ d.creditReference }}</strong>
+                <p>{{ d.applicationReference }} · Échéance {{ d.installmentNumber }} du {{ d.dueDate | date:'mediumDate' }} · {{ d.daysLate }} jour(s)</p>
+                <small>{{ d.level }} · {{ d.status }} · Capital {{ d.principalRemaining | number:'1.2-2' }} MAD · Intérêts {{ d.interestRemaining | number:'1.2-2' }} MAD</small>
+              </div>
+              @if (d.id !== null && canCounselorOrHigher && auth.hasPermission('UC-044')) {
+                <div class="action"><label>Action<select #kind><option value="RELANCE">Relance</option><option value="MISE_EN_DEMEURE">Mise en demeure (brouillon)</option><option value="PROCEDURE">Procédure manuelle</option></select></label>
+                  <label>Motif<input #reason required maxlength="1000" placeholder="Saisir le motif"></label>
+                  <button [disabled]="!reason.value.trim()" (click)="collection(d.id!, kind.value, reason.value)">Enregistrer l’action</button>
+                </div>
+              }
+            </article>
+          }
+        </section>
+      }
+
+      @if (section === 'recharges') {
+        @if (canResponsibleOrAdmin && auth.hasPermission('UC-046')) { <section class="panel">
+          <h2>Demandes de recharge</h2>
+          @if (topUps.length === 0) { <p class="empty">Aucune demande de recharge.</p> }
+          @for (t of topUps; track t.id) {
+            <article class="row">
+              <div><strong>{{ t.existingCreditReference }} · {{ t.reference }}</strong>
+                <p>Nouveau dossier {{ t.newApplicationReference }} · Financement {{ t.newFinancingAmount | number:'1.2-2' }} MAD · Règlement {{ t.outstandingBalanceSnapshot | number:'1.2-2' }} MAD</p>
+                <small>État : {{ t.status }}</small>
+              </div>
+              <div class="action">
+                @if (t.status === 'EN_ATTENTE' && canResponsibleOrAdmin && auth.hasPermission('UC-047')) {
+                  <label>Motif de validation<input #approveReason required maxlength="1000" placeholder="Saisir le motif"></label>
+                  <button [disabled]="!approveReason.value.trim()" (click)="decideTopUp(t, true, approveReason.value)">Valider</button>
+                }
+                @if (t.status === 'EN_ATTENTE' && canResponsibleOrAdmin && auth.hasPermission('UC-048')) {
+                  <label>Motif du refus<input #refuseReason required maxlength="1000" placeholder="Saisir le motif"></label>
+                  <button class="danger" [disabled]="!refuseReason.value.trim()" (click)="decideTopUp(t, false, refuseReason.value)">Refuser</button>
+                }
+                @if (t.status === 'VALIDEE' && canResponsibleOrAdmin && auth.hasPermission('UC-049')) { <button (click)="executeTopUp(t)">Exécuter en simulation</button> }
+              </div>
+            </article>
+          }
+        </section> }
+
+        @if (canCounselorOrHigher && auth.hasPermission('UC-045')) {
+          <section class="panel">
+            <h2>{{ canResponsibleOrAdmin && auth.hasPermission('UC-046') ? 'Demander une recharge' : 'Simuler une recharge' }}</h2>
+            <div class="form-grid">
+              <label>Crédit existant
+                <select [(ngModel)]="selectedTopUpCredit" (ngModelChange)="onTopUpCreditChange($event)">
+                  <option value="">Sélectionner un crédit actif</option>
+                  @for (credit of topUpCredits; track credit.reference) {
+                    <option [value]="credit.reference">{{ credit.reference }} · {{ credit.clientName }} · Solde {{ credit.outstandingPrincipal | number:'1.2-2' }} {{ credit.currency }}</option>
+                  }
+                </select>
+                @if (topUpFieldError('credit')) { <small class="field-error">{{ topUpFieldError('credit') }}</small> }
+              </label>
+              <label>Nouveau dossier signé du même client
+                <select [(ngModel)]="selectedTopUpApplication" (ngModelChange)="invalidateTopUpSimulation()">
+                  <option value="">Sélectionner un dossier éligible</option>
+                  @for (application of eligibleApplications; track application.reference) {
+                    <option [value]="application.reference">{{ application.reference }} · {{ application.productLabel }} · {{ application.requestedAmount | number:'1.2-2' }} MAD · {{ application.durationMonths }} mois</option>
+                  }
+                </select>
+                @if (topUpFieldError('application')) { <small class="field-error">{{ topUpFieldError('application') }}</small> }
+              </label>
+              <label>Financement demandé
+                <input [value]="selectedApplication?.requestedAmount ?? ''" readonly aria-readonly="true">
+              </label>
+              <label>Frais (MAD)<input type="number" min="0" step="0.01" required [(ngModel)]="topUpFees" (ngModelChange)="invalidateTopUpSimulation()">
+                @if (topUpFieldError('fees')) { <small class="field-error">{{ topUpFieldError('fees') }}</small> }
+              </label>
+              <label>Assurance (MAD)<input type="number" min="0" step="0.01" required [(ngModel)]="topUpInsurance" (ngModelChange)="invalidateTopUpSimulation()">
+                @if (topUpFieldError('insurance')) { <small class="field-error">{{ topUpFieldError('insurance') }}</small> }
+              </label>
+            </div>
+
+            @if (topUpLoading) { <p role="status">Chargement des échéances et des dossiers éligibles…</p> }
+
+            @if (topUpInstallments.length > 0) {
+              <h3>Répartition explicite par échéance</h3>
+              <p class="hint">Saisissez les parts de principal et d’intérêts à affecter pour chaque échéance. Le système ne répartit pas les montants automatiquement.</p>
+              <div class="table-wrap"><table>
+                <thead><tr><th>Échéance</th><th>Principal restant</th><th>Intérêts restants</th><th>Principal à affecter</th><th>Intérêts à affecter</th></tr></thead>
+                <tbody>@for (installment of topUpInstallments; track installment.installmentNumber) {
+                  <tr><td>{{ installment.installmentNumber }} · {{ installment.dueDate | date:'mediumDate' }}</td>
+                    <td>{{ installment.principalRemaining | number:'1.2-2' }} MAD</td><td>{{ installment.interestRemaining | number:'1.2-2' }} MAD</td>
+                    <td><input type="number" min="0" [max]="installment.principalRemaining" step="0.01" required [(ngModel)]="allocations[installment.installmentNumber].principalAmount" (ngModelChange)="invalidateTopUpSimulation()" [attr.aria-label]="'Principal à affecter, échéance ' + installment.installmentNumber">
+                      @if (allocationFieldError(installment, 'principal')) { <small class="field-error">{{ allocationFieldError(installment, 'principal') }}</small> }
+                    </td>
+                    <td><input type="number" min="0" [max]="installment.interestRemaining" step="0.01" required [(ngModel)]="allocations[installment.installmentNumber].interestAmount" (ngModelChange)="invalidateTopUpSimulation()" [attr.aria-label]="'Intérêts à affecter, échéance ' + installment.installmentNumber">
+                      @if (allocationFieldError(installment, 'interest')) { <small class="field-error">{{ allocationFieldError(installment, 'interest') }}</small> }
+                    </td>
+                  </tr>
+                }</tbody>
+              </table></div>
+            } @else if (selectedTopUpCredit) { <p class="empty">Aucune échéance à régulariser pour ce crédit.</p> }
+
+            <div class="financial-summary">
+              <div><span>Solde à régulariser</span><strong>{{ outstandingSettlementBalance | number:'1.2-2' }} MAD</strong></div>
+              <div><span>Montant affecté</span><strong>{{ settlementTotal | number:'1.2-2' }} MAD</strong></div>
+              <div><span>Frais</span><strong>{{ topUpFees ?? 0 | number:'1.2-2' }} MAD</strong></div>
+              <div><span>Assurance</span><strong>{{ topUpInsurance ?? 0 | number:'1.2-2' }} MAD</strong></div>
+              <div><span>Financement net</span><strong>@if (topUpSimulation) { {{ topUpSimulation.netAmount | number:'1.2-2' }} MAD } @else { À calculer }</strong></div>
+            </div>
+            <p class="hint">Financement net = financement demandé − allocations explicites − frais − assurance. Le serveur recalcule toutes les valeurs avant chaque opération.</p>
+            <div class="action">
+              <button type="button" class="secondary" [disabled]="topUpSaving" (click)="simulateTopUp()">{{ topUpSaving ? 'Calcul en cours…' : 'Calculer le financement net' }}</button>
+              @if (canResponsibleOrAdmin && auth.hasPermission('UC-046')) { <button type="button" [disabled]="!topUpFormValid || !topUpSimulation || topUpSaving" (click)="requestTopUp()">Enregistrer la demande</button> }
+            </div>
+            @if (topUpFormError) { <p class="field-error" role="alert">{{ topUpFormError }}</p> }
+          </section>
+        }
+      }
+
+      @if (section === 'mainlevees') {
+        <section class="panel"><h2>Demandes de mainlevée</h2>
+          @if (releases.length === 0) { <p class="empty">Aucune demande de mainlevée.</p> }
+          @for (r of releases; track r.id) {
+            <article class="row"><div><strong>{{ r.reference }} · {{ r.creditReference }}</strong><p>{{ r.status }}</p><small>{{ r.reason }}</small></div>
+              <div class="action">
+                @if (r.certificateAvailable && auth.hasPermission('UC-072')) { <button class="secondary" type="button" (click)="downloadCertificate(r)">Consulter le certificat</button> }
+                @if (r.status === 'EN_ATTENTE' && canResponsibleOrAdmin && auth.hasPermission('UC-051')) { <label>Motif de validation<input #releaseApprove required placeholder="Saisir le motif"></label><button [disabled]="!releaseApprove.value.trim()" (click)="decideRelease(r, true, releaseApprove.value)">Valider</button> }
+                @if (r.status === 'EN_ATTENTE' && canResponsibleOrAdmin && auth.hasPermission('UC-052')) { <label>Motif du refus<input #releaseRefuse required placeholder="Saisir le motif"></label><button class="danger" [disabled]="!releaseRefuse.value.trim()" (click)="decideRelease(r, false, releaseRefuse.value)">Refuser</button> }
+                @if (r.status === 'VALIDEE' && canResponsibleOrAdmin && auth.hasPermission('UC-053')) { <button (click)="deliver(r)">Délivrer le certificat</button> }
+              </div>
+            </article>
+          }
+        </section>
+        @if (canCounselorOrHigher && auth.hasPermission('UC-050')) {
+          <section class="panel"><h2>Demander une mainlevée</h2>
+            <div class="form-grid">
+              <label>Crédit soldé
+                <select [(ngModel)]="selectedReleaseCredit" (ngModelChange)="onReleaseCreditChange($event)">
+                  <option value="">Sélectionner un crédit soldé</option>
+                  @for (credit of releaseCredits; track credit.reference) { <option [value]="credit.reference">{{ credit.reference }} · {{ credit.clientName }}</option> }
+                </select>
+              </label>
+              <label>Garantie active
+                <select [(ngModel)]="selectedCollateralId"><option [ngValue]="null">Sélectionner une garantie</option>
+                  @for (collateral of collateralOptions; track collateral.id) { <option [ngValue]="collateral.id">{{ collateral.collateralType }} · {{ collateral.description }}</option> }
+                </select>
+              </label>
+              <label>Motif<input [(ngModel)]="releaseReason" required maxlength="1000" placeholder="Saisir le motif de la demande"></label>
+            </div>
+            <button [disabled]="selectedCollateralId === null || !releaseReason.trim()" (click)="requestRelease()">Soumettre la demande</button>
+            <p class="hint">Seules les garanties actives d’un crédit soldé sont proposées.</p>
+          </section>
+        }
+      }
+
+      @if (section === 'assurances') {
+        @if (canCounselorOrHigher && auth.hasPermission('UC-054')) {
+          <section class="panel"><h2>Proposer une assurance</h2>
+            <div class="form-grid">
+              <label>Crédit actif
+                <select [(ngModel)]="insuranceCredit"><option value="">Sélectionner un crédit</option>
+                  @for (credit of insuranceCredits; track credit.reference) { <option [value]="credit.reference">{{ credit.reference }} · {{ credit.clientName }} · Solde {{ credit.outstandingPrincipal | number:'1.2-2' }} {{ credit.currency }}</option> }
+                </select>
+              </label>
+              <label>Type d’assurance configuré
+                <select [(ngModel)]="insuranceType"><option value="">Sélectionner un type</option>
+                  @for (type of insuranceTypes; track type.insuranceType) { <option [value]="type.insuranceType">{{ type.displayName }} · {{ type.annualPremiumRate }} % annuel</option> }
+                </select>
+              </label>
+              <label>Capital assuré (MAD)<input type="number" min="0.01" step="0.01" required [(ngModel)]="insuredCapital"></label>
+            </div>
+            <button [disabled]="!insuranceCredit || !insuranceType || (insuredCapital ?? 0) <= 0" (click)="proposeInsurance()">Calculer et proposer</button>
+            <p class="hint">Prime mensuelle = capital × taux annuel (%) / 1200. Seuls les taux actifs configurés par l’administration sont proposés.</p>
+          </section>
+        }
+        @if (auth.hasPermission('UC-071')) {
+          <section class="panel"><h2>Contrats d’assurance</h2>
+            @if (insurances.length === 0) { <p class="empty">Aucune assurance dans votre périmètre.</p> }
+            @for (i of insurances; track i.id) {
+              <article class="row"><div><strong>{{ i.insuranceType }} · {{ i.status }}</strong>
+                <p>{{ i.creditReference }} · Capital {{ i.insuredCapital | number:'1.2-2' }} MAD · Taux {{ i.annualPremiumRate }} % · Prime {{ i.monthlyPremium | number:'1.2-2' }} MAD/mois</p>
+              </div><div class="action">
+                @if (i.status === 'PROPOSEE' && canCounselorOrHigher && auth.hasPermission('UC-055')) {
+                  <label>Document de consentement
+                    <select [(ngModel)]="consentSelections[i.reference]"><option value="">Sélectionner un document du dossier</option>
+                      @for (document of consentDocumentsFor(i.reference); track document.fileId) { <option [value]="document.fileId">{{ document.requirementLabel }} · {{ document.originalName }}</option> }
+                    </select>
+                  </label>
+                  <button [disabled]="!consentSelections[i.reference]" (click)="subscribe(i)">Enregistrer le consentement et souscrire</button>
+                }
+                @if (i.status === 'SOUSCRITE' && canResponsibleOrAdmin && auth.hasPermission('UC-056')) { <button (click)="activate(i)">Activer</button> }
+                @if (i.status === 'ACTIVE' && canResponsibleOrAdmin && auth.hasPermission('UC-057')) {
+                  <label>Motif de résiliation<input [(ngModel)]="cancelReasons[i.reference]" required placeholder="Saisir le motif"></label>
+                  <button class="danger" [disabled]="!cancelReasons[i.reference]?.trim()" (click)="cancel(i)">Résilier</button>
+                }
+              </div></article>
+            }
+          </section>
+        }
+      }
+    }
+  `,
+  styles: [`
+    :host{display:block}.heading{margin-bottom:1rem}.heading h1{color:var(--color-navy);margin:.2rem 0}.heading p:last-child,.hint{color:var(--color-secondary)}.eyebrow{color:var(--color-primary);font-weight:800;font-size:.7rem;letter-spacing:.1em}
+    .panel{background:#fff;border:1px solid var(--color-border);border-radius:.8rem;padding:1.1rem;margin-bottom:1rem;box-shadow:0 8px 26px #10203f0d}.panel h2,.panel h3{color:var(--color-navy);font-size:1rem}.panel h3{margin-top:1.3rem}.row{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.85rem 0;border-top:1px solid var(--color-border)}.row p,.row small{display:block;color:var(--color-secondary);margin:.25rem 0}
+    .action{display:flex;align-items:end;gap:.55rem;flex-wrap:wrap}.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:.8rem}.form-grid label,.action label{display:grid;gap:.35rem;color:var(--color-secondary);font-size:.8rem}.form-grid .wide{grid-column:1/-1}
+    input,select{min-width:0;padding:.55rem;border:1px solid var(--color-border);border-radius:.4rem;background:#fff;color:var(--color-text)}button{padding:.55rem .8rem;border:0;border-radius:.45rem;background:var(--color-primary);color:white;font-weight:700;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}.secondary{background:var(--color-navy)}.danger{background:var(--color-danger)}
+    .notice{padding:.75rem;border-radius:.5rem;margin-bottom:.8rem}.error,.field-error{background:var(--color-danger-light);color:var(--color-danger)}.success{background:var(--color-success-light);color:var(--color-success)}.empty{color:var(--color-secondary);padding:.7rem}.hint{font-size:.85rem}.check{color:var(--color-secondary)}.table-wrap{overflow-x:auto;margin:.75rem 0}table{border-collapse:collapse;width:100%;font-size:.82rem}th,td{padding:.6rem;border-bottom:1px solid var(--color-border);text-align:left;white-space:nowrap}th{color:var(--color-secondary);background:#f8fafc}.financial-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.75rem;margin:1rem 0}.financial-summary div{display:grid;gap:.25rem;padding:.8rem;border-radius:.5rem;background:#f8fafc}.financial-summary span{font-size:.75rem;color:var(--color-secondary)}.financial-summary strong{color:var(--color-navy)}.field-error{padding:.7rem;border-radius:.4rem}
+    @media(max-width:700px){.row{align-items:flex-start;flex-direction:column}.action{width:100%}.action label{width:100%}}
+  `],
+})
+export class PostDisbursementPageComponent implements OnInit {
+  readonly auth = inject(AuthService);
+  private readonly api = inject(PostDisbursementApiService);
+  private readonly route = inject(ActivatedRoute);
+
+  section = 'impayes';
+  loading = false;
+  topUpLoading = false;
+  topUpSaving = false;
+  error = '';
+  message = '';
+  includeClosed = false;
+  delinquencies: Delinquency[] = [];
+  topUps: TopUp[] = [];
+  releases: ReleaseRequest[] = [];
+  insurances: CreditInsurance[] = [];
+
+  topUpCredits: TopUpCreditOption[] = [];
+  topUpInstallments: TopUpInstallment[] = [];
+  eligibleApplications: TopUpApplicationOption[] = [];
+  selectedTopUpCredit = '';
+  selectedTopUpApplication = '';
+  allocations: Record<number, AllocationInput> = {};
+  topUpFees: number | null = null;
+  topUpInsurance: number | null = null;
+  topUpSimulation: TopUpSimulationResult | null = null;
+  topUpFormError = '';
+  topUpSubmitted = false;
+  topUpDecisionReasons: Record<string, string> = {};
+
+  releaseCredits: ReleaseCreditOption[] = [];
+  selectedReleaseCredit = '';
+  collateralOptions: CollateralOption[] = [];
+  selectedCollateralId: number | null = null;
+  releaseReason = '';
+  releaseDecisionReasons: Record<string, string> = {};
+
+  insuranceCredits: InsuranceCreditOption[] = [];
+  insuranceTypes: InsuranceTypeOption[] = [];
+  insuranceCredit = '';
+  insuranceType = '';
+  insuredCapital: number | null = null;
+  consentDocuments: Record<string, ConsentDocumentOption[]> = {};
+  consentSelections: Record<string, string> = {};
+  cancelReasons: Record<string, string> = {};
+
+  get title(): string {
+    return ({ impayes: 'Impayés et recouvrement', recharges: 'Recharges de crédit', mainlevees: 'Garanties et mainlevées', assurances: 'Assurances emprunteur' } as Record<string, string>)[this.section] ?? 'Suivi post-octroi';
+  }
+  get canCounselorOrHigher(): boolean { return ['conseiller', 'responsable', 'administrateur'].includes(this.auth.user?.role ?? ''); }
+  get canResponsibleOrAdmin(): boolean { return ['responsable', 'administrateur'].includes(this.auth.user?.role ?? ''); }
+  get selectedApplication(): TopUpApplicationOption | null {
+    return this.eligibleApplications.find(value => value.reference === this.selectedTopUpApplication) ?? null;
+  }
+  get settlementTotal(): number {
+    return Object.values(this.allocations).reduce((total, value) => total + Number(value.principalAmount ?? 0) + Number(value.interestAmount ?? 0), 0);
+  }
+  get outstandingSettlementBalance(): number {
+    return this.topUpInstallments.reduce((total, row) => total + Number(row.principalRemaining) + Number(row.interestRemaining), 0);
+  }
+  consentDocumentsFor(reference: string): ConsentDocumentOption[] { return this.consentDocuments[reference] ?? []; }
+  topUpFieldError(field: 'credit' | 'application' | 'fees' | 'insurance'): string {
+    if (!this.topUpSubmitted) return '';
+    if (field === 'credit' && !this.selectedTopUpCredit) return 'Sélectionnez un crédit existant.';
+    if (field === 'application' && !this.selectedTopUpApplication) return 'Sélectionnez un dossier signé éligible du même client.';
+    if (field === 'fees' && (this.topUpFees === null || !Number.isFinite(this.topUpFees) || this.topUpFees < 0)) return 'Saisissez un montant de frais supérieur ou égal à zéro.';
+    if (field === 'insurance' && (this.topUpInsurance === null || !Number.isFinite(this.topUpInsurance) || this.topUpInsurance < 0)) return 'Saisissez un montant d’assurance supérieur ou égal à zéro.';
+    return '';
+  }
+  allocationFieldError(row: TopUpInstallment, part: 'principal' | 'interest'): string {
+    if (!this.topUpSubmitted) return '';
+    const amount = this.allocations[row.installmentNumber]?.[part === 'principal' ? 'principalAmount' : 'interestAmount'];
+    const remaining = part === 'principal' ? Number(row.principalRemaining) : Number(row.interestRemaining);
+    const label = part === 'principal' ? 'principal' : 'intérêts';
+    if (amount === null || amount === undefined || !Number.isFinite(amount)) return `Saisissez le montant de ${label} à affecter.`;
+    if (amount < 0) return `Le montant de ${label} ne peut pas être négatif.`;
+    if (amount > remaining) return `Le montant dépasse le ${label} restant (${remaining.toFixed(2)} MAD).`;
+    return '';
+  }
+  get topUpFormValid(): boolean {
+    if (!this.selectedTopUpCredit || !this.selectedApplication || this.topUpFees === null || this.topUpInsurance === null
+      || this.topUpFees < 0 || this.topUpInsurance < 0 || this.topUpInstallments.length === 0) return false;
+    const rowsValid = this.topUpInstallments.every(row => {
+      const allocation = this.allocations[row.installmentNumber];
+      return allocation && allocation.principalAmount !== null && allocation.interestAmount !== null
+        && allocation.principalAmount >= 0 && allocation.interestAmount >= 0
+        && allocation.principalAmount <= Number(row.principalRemaining)
+        && allocation.interestAmount <= Number(row.interestRemaining);
+    });
+    const principalTotal = Object.values(this.allocations).reduce((sum, value) => sum + Number(value.principalAmount ?? 0), 0);
+    const credit = this.topUpCredits.find(value => value.reference === this.selectedTopUpCredit);
+    return rowsValid && !!credit && Math.abs(principalTotal - Number(credit.outstandingPrincipal)) < 0.005 && this.settlementTotal > 0;
+  }
+
+  ngOnInit(): void {
+    this.section = String(this.route.snapshot.data['section'] ?? 'impayes');
+    this.load();
+  }
+
+  load(): void {
+    this.loading = true;
+    this.error = '';
+    if (this.section === 'impayes') {
+      this.api.delinquencies(this.includeClosed).subscribe({ next: value => { this.delinquencies = value; this.loading = false; }, error: error => this.failAndStop(error) });
+    } else if (this.section === 'recharges') {
+      forkJoin({ topUps: this.canResponsibleOrAdmin && this.auth.hasPermission('UC-046') ? this.api.topUps() : of([]), credits: this.api.topUpCredits() }).subscribe({
+        next: value => { this.topUps = value.topUps; this.topUpCredits = value.credits; this.loading = false; }, error: error => this.failAndStop(error),
+      });
+    } else if (this.section === 'mainlevees') {
+      forkJoin({ releases: this.api.releases(), credits: this.api.releaseCredits() }).subscribe({
+        next: value => { this.releases = value.releases; this.releaseCredits = value.credits; this.loading = false; }, error: error => this.failAndStop(error),
+      });
+    } else {
+      forkJoin({
+        credits: this.api.insuranceCredits(),
+        types: this.api.insuranceTypes(),
+        insurances: this.auth.hasPermission('UC-071') ? this.api.insurances() : of([]),
+      }).subscribe({
+        next: value => { this.insuranceCredits = value.credits; this.insuranceTypes = value.types; this.insurances = value.insurances; this.loading = false; this.loadConsentOptions(); },
+        error: error => this.failAndStop(error),
+      });
+    }
+  }
+
+  onTopUpCreditChange(reference: string): void {
+    this.selectedTopUpCredit = reference;
+    this.selectedTopUpApplication = '';
+    this.eligibleApplications = [];
+    this.topUpInstallments = [];
+    this.allocations = {};
+    this.invalidateTopUpSimulation();
+    if (!reference) return;
+    this.topUpLoading = true;
+    const applications$ = this.auth.hasPermission('UC-045') ? this.api.eligibleApplications(reference) : of([]);
+    forkJoin({ installments: this.api.topUpInstallments(reference), applications: applications$ }).subscribe({
+      next: result => {
+        this.topUpInstallments = result.installments;
+        this.eligibleApplications = result.applications;
+        this.allocations = Object.fromEntries(result.installments.map(row => [row.installmentNumber, { principalAmount: null, interestAmount: null }]));
+        this.topUpLoading = false;
+      }, error: error => { this.topUpLoading = false; this.fail(error); },
+    });
+  }
+
+  invalidateTopUpSimulation(): void { this.topUpSimulation = null; this.topUpFormError = ''; }
+
+  collection(id: number, kind: string, reason: string): void {
+    if (!this.canCounselorOrHigher || !this.auth.hasPermission('UC-044')) return;
+    if (!reason.trim()) { this.failMessage('Le motif de l’action est obligatoire.'); return; }
+    this.run(this.api.collectionAction(id, kind, reason.trim()), 'Action de recouvrement enregistrée.');
+  }
+
+  simulateTopUp(): void {
+    if (!this.validateTopUp()) return;
+    this.topUpSaving = true;
+    this.api.simulateTopUp(this.topUpPayload()).subscribe({
+      next: value => { this.topUpSimulation = value; this.message = 'Financement net calculé par le serveur.'; this.error = ''; this.topUpSaving = false; },
+      error: error => { this.topUpSaving = false; this.fail(error); },
+    });
+  }
+
+  requestTopUp(): void {
+    if (!this.canResponsibleOrAdmin || !this.auth.hasPermission('UC-046')) return;
+    if (!this.validateTopUp()) return;
+    if (!this.topUpSimulation) { this.topUpFormError = 'Calculez le financement net avant d’enregistrer la demande.'; return; }
+    this.topUpSaving = true;
+    this.api.requestTopUp(this.topUpPayload()).subscribe({
+      next: () => { this.topUpSaving = false; this.message = 'Demande de recharge enregistrée.'; this.resetTopUpForm(); this.load(); },
+      error: error => { this.topUpSaving = false; this.fail(error); },
+    });
+  }
+
+  decideTopUp(value: TopUp, approve: boolean, reason: string): void {
+    if (!this.canResponsibleOrAdmin || !this.auth.hasPermission(approve ? 'UC-047' : 'UC-048')) return;
+    if (!reason.trim()) { this.failMessage('Le motif de décision est obligatoire.'); return; }
+    this.run(this.api.decideTopUp(value.reference, approve, reason.trim()), 'Décision enregistrée.');
+  }
+  executeTopUp(value: TopUp): void { if (!this.canResponsibleOrAdmin || !this.auth.hasPermission('UC-049')) return; this.run(this.api.executeTopUp(value.reference), 'Recharge simulée exécutée; le nouveau crédit est mis en place.'); }
+
+  onReleaseCreditChange(reference: string): void {
+    this.selectedReleaseCredit = reference;
+    this.collateralOptions = [];
+    this.selectedCollateralId = null;
+    if (!reference) return;
+    this.api.collaterals(reference).subscribe({ next: value => this.collateralOptions = value, error: error => this.fail(error) });
+  }
+  requestRelease(): void {
+    if (!this.canCounselorOrHigher || !this.auth.hasPermission('UC-050')) return;
+    if (this.selectedCollateralId === null || !this.releaseReason.trim()) { this.failMessage('Sélectionnez une garantie et saisissez le motif.'); return; }
+    this.run(this.api.requestRelease(this.selectedCollateralId, this.releaseReason.trim()), 'Demande de mainlevée enregistrée.');
+  }
+  decideRelease(value: ReleaseRequest, approve: boolean, reason: string): void {
+    if (!this.canResponsibleOrAdmin || !this.auth.hasPermission(approve ? 'UC-051' : 'UC-052')) return;
+    if (!reason.trim()) { this.failMessage('Le motif de décision est obligatoire.'); return; }
+    this.run(this.api.decideRelease(value.reference, approve, reason.trim()), 'Décision de mainlevée enregistrée.');
+  }
+  deliver(value: ReleaseRequest): void { if (!this.canResponsibleOrAdmin || !this.auth.hasPermission('UC-053')) return; this.run(this.api.deliverRelease(value.reference), 'Certificat de mainlevée délivré.'); }
+  downloadCertificate(value: ReleaseRequest): void {
+    if (!value.certificateAvailable || !this.auth.hasPermission('UC-072')) return;
+    this.api.releaseCertificate(value.reference).subscribe({ next: blob => {
+      const url = URL.createObjectURL(blob); const anchor = document.createElement('a');
+      anchor.href = url; anchor.download = `${value.reference}-certificat.pdf`; anchor.click(); URL.revokeObjectURL(url);
+    }, error: error => this.fail(error) });
+  }
+
+  proposeInsurance(): void {
+    if (!this.canCounselorOrHigher || !this.auth.hasPermission('UC-054')) return;
+    if (!this.insuranceCredit || !this.insuranceType || !this.insuredCapital || this.insuredCapital <= 0) { this.failMessage('Sélectionnez un crédit, un type configuré et saisissez un capital assuré positif.'); return; }
+    this.run(this.api.proposeInsurance(this.insuranceCredit, this.insuranceType, this.insuredCapital), 'Proposition d’assurance calculée.');
+  }
+  subscribe(value: CreditInsurance): void {
+    if (!this.canCounselorOrHigher || !this.auth.hasPermission('UC-055')) return;
+    const fileId = this.consentSelections[value.reference];
+    if (!fileId) { this.failMessage('Sélectionnez le document attestant le consentement.'); return; }
+    this.run(this.api.subscribeInsurance(value.reference, fileId), 'Consentement enregistré et assurance souscrite.');
+  }
+  activate(value: CreditInsurance): void { if (!this.canResponsibleOrAdmin || !this.auth.hasPermission('UC-056')) return; this.run(this.api.activateInsurance(value.reference), 'Assurance activée.'); }
+  cancel(value: CreditInsurance): void {
+    if (!this.canResponsibleOrAdmin || !this.auth.hasPermission('UC-057')) return;
+    const reason = this.cancelReasons[value.reference]?.trim();
+    if (!reason) { this.failMessage('Le motif de résiliation est obligatoire.'); return; }
+    this.run(this.api.cancelInsurance(value.reference, reason), 'Assurance résiliée.');
+  }
+
+  private loadConsentOptions(): void {
+    if (!this.auth.hasPermission('UC-055')) return;
+    for (const insurance of this.insurances.filter(value => value.status === 'PROPOSEE')) {
+      this.api.consentDocuments(insurance.reference).subscribe({
+        next: documents => this.consentDocuments = { ...this.consentDocuments, [insurance.reference]: documents },
+        error: error => this.fail(error),
+      });
+    }
+  }
+  private validateTopUp(): boolean {
+    this.topUpSubmitted = true;
+    this.topUpFormError = '';
+    if (!this.selectedTopUpCredit) this.topUpFormError = 'Sélectionnez le crédit à recharger.';
+    else if (!this.selectedTopUpApplication) this.topUpFormError = 'Sélectionnez un nouveau dossier signé du même client.';
+    else if (this.topUpFees === null || this.topUpInsurance === null || this.topUpFees < 0 || this.topUpInsurance < 0) this.topUpFormError = 'Saisissez des frais et une assurance égaux ou supérieurs à zéro.';
+    else if (this.topUpInstallments.length === 0) this.topUpFormError = 'Aucune échéance restante n’est disponible pour ce crédit.';
+    else if (!this.topUpFormValid) this.topUpFormError = 'Les allocations doivent être renseignées, respecter les soldes restants et solder exactement le principal.';
+    return !this.topUpFormError;
+  }
+  private topUpPayload(): PostTopUpRequest {
+    const application = this.selectedApplication!;
+    return {
+      creditReference: this.selectedTopUpCredit,
+      newApplicationReference: application.reference,
+      newFinancingAmount: Number(application.requestedAmount),
+      feesAmount: Number(this.topUpFees),
+      insuranceAmount: Number(this.topUpInsurance),
+      settlementAllocations: this.topUpInstallments.map(row => ({
+        installmentNumber: row.installmentNumber,
+        principalAmount: Number(this.allocations[row.installmentNumber].principalAmount),
+        interestAmount: Number(this.allocations[row.installmentNumber].interestAmount),
+      })).filter(value => value.principalAmount > 0 || value.interestAmount > 0),
+    };
+  }
+  private resetTopUpForm(): void {
+    this.selectedTopUpCredit = ''; this.selectedTopUpApplication = ''; this.topUpInstallments = []; this.eligibleApplications = [];
+    this.allocations = {}; this.topUpFees = null; this.topUpInsurance = null; this.topUpSimulation = null; this.topUpSubmitted = false;
+  }
+  private run<T>(source: import('rxjs').Observable<T>, success: string): void {
+    this.error = ''; this.message = '';
+    source.subscribe({ next: () => { this.message = success; this.load(); }, error: error => this.fail(error) });
+  }
+  private failAndStop(error: unknown): void { this.loading = false; this.fail(error); }
+  private failMessage(message: string): void { this.error = message; this.message = ''; }
+  private fail(error: unknown): void {
+    this.message = '';
+    this.error = error instanceof HttpErrorResponse && typeof error.error?.message === 'string'
+      ? error.error.message : 'La requête post-octroi a échoué. Réessayez ou contactez votre administrateur.';
+  }
+}

@@ -1,0 +1,35 @@
+@startuml
+left to right direction
+actor "Analyste" as A
+actor "Conseiller" as C
+actor "Administrateur" as M
+actor "Responsable" as R
+rectangle "Dossier" {
+  usecase "UC-011 — Créer brouillon" as UC_011
+  usecase "UC-012 — Lister dossiers" as UC_012
+  usecase "UC-013 — Consulter dossier" as UC_013
+  usecase "UC-014 — Modifier brouillon" as UC_014
+  usecase "UC-018 — Soumettre dossier" as UC_018
+  usecase "UC-019 — Annuler brouillon" as UC_019
+}
+C --> UC_011
+R --> UC_011
+M --> UC_011
+C --> UC_012
+A --> UC_012
+R --> UC_012
+M --> UC_012
+C --> UC_013
+A --> UC_013
+R --> UC_013
+M --> UC_013
+C --> UC_014
+R --> UC_014
+M --> UC_014
+C --> UC_018
+R --> UC_018
+M --> UC_018
+C --> UC_019
+R --> UC_019
+M --> UC_019
+@enduml

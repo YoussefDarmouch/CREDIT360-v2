@@ -1,0 +1,24 @@
+/*
+ * Run manually as a DBA, separately in credit360_test first and, only after
+ * explicit approval to migrate development, in credit360_db.
+ * Requires the application tables and Flyway history table to exist.
+ * The runtime role keeps schema CRUD for application work but cannot rewrite
+ * audit records or Flyway's migration ledger. The migrator role is unchanged.
+ */
+USE [credit360_test];
+GO
+IF OBJECT_ID(N'dbo.audit_logs', N'U') IS NULL
+    THROW 51001, 'Apply the approved Flyway migrations before this guard script.', 1;
+IF OBJECT_ID(N'dbo.flyway_schema_history', N'U') IS NULL
+    THROW 51002, 'Flyway history table was not found in dbo.', 1;
+GO
+GRANT SELECT, INSERT ON OBJECT::dbo.audit_logs TO [credit360_test_runtime_role];
+DENY UPDATE, DELETE ON OBJECT::dbo.audit_logs TO [credit360_test_runtime_role];
+DENY SELECT, INSERT, UPDATE, DELETE ON OBJECT::dbo.flyway_schema_history TO [credit360_test_runtime_role];
+GO
+
+/*
+ * For development, after human approval only, switch the USE statement above
+ * to credit360_db and replace credit360_test_runtime_role with credit360_runtime_role.
+ * Do not run this development block before migrations are explicitly approved.
+ */

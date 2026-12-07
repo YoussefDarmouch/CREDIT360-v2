@@ -1,0 +1,34 @@
+@startuml
+left to right direction
+actor "Analyste" as A
+actor "Conseiller" as C
+actor "Administrateur" as M
+actor "Responsable" as R
+rectangle "Decision" {
+  usecase "UC-028 — Vérifier habilitation" as UC_028
+  usecase "UC-029 — Valider crédit" as UC_029
+  usecase "UC-030 — Refuser crédit" as UC_030
+  usecase "UC-031 — Ajourner crédit" as UC_031
+  usecase "UC-032 — Reprendre ajournement" as UC_032
+  usecase "UC-033 — Escalader décision" as UC_033
+}
+C --> UC_028
+A --> UC_028
+R --> UC_028
+M --> UC_028
+A --> UC_029
+R --> UC_029
+M --> UC_029
+A --> UC_030
+R --> UC_030
+M --> UC_030
+A --> UC_031
+R --> UC_031
+M --> UC_031
+A --> UC_032
+R --> UC_032
+M --> UC_032
+A --> UC_033
+R --> UC_033
+M --> UC_033
+@enduml

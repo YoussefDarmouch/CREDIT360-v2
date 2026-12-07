@@ -1,0 +1,16 @@
+sequenceDiagram
+ actor C as Conseiller
+ participant S as CreditService
+ participant DB as SQL Server
+ participant W as Worker
+ participant B as Adaptateur bancaire simulé
+ C->>S: Mise en place + clé idempotence
+ S->>DB: Contrôler SIGNE, contrat et signatures; operation + outbox
+ S-->>C: 202 opération
+ W->>B: Déblocage avec identifiant stable
+ alt Confirmé
+ B-->>W: Confirmation
+ W->>DB: Transaction crédit unique, échéances, statut, audit
+ else Incertain
+ W->>DB: A_RECONCILIER, aucun crédit actif
+ end

@@ -1,0 +1,21 @@
+@startuml
+left to right direction
+actor "Analyste" as A
+actor "Conseiller" as C
+actor "Administrateur" as M
+actor "Responsable" as R
+rectangle "Complement" {
+  usecase "UC-025 — Demander complément" as UC_025
+  usecase "UC-026 — Répondre complément" as UC_026
+  usecase "UC-027 — Clôturer complément" as UC_027
+}
+A --> UC_025
+R --> UC_025
+M --> UC_025
+C --> UC_026
+R --> UC_026
+M --> UC_026
+A --> UC_027
+R --> UC_027
+M --> UC_027
+@enduml

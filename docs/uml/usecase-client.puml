@@ -1,0 +1,22 @@
+@startuml
+left to right direction
+actor "Analyste" as A
+actor "Conseiller" as C
+actor "Administrateur" as M
+actor "Responsable" as R
+rectangle "Client" {
+  usecase "UC-007 — Créer client" as UC_007
+  usecase "UC-008 — Rechercher client" as UC_008
+  usecase "UC-009 — Modifier client" as UC_009
+}
+C --> UC_007
+R --> UC_007
+M --> UC_007
+C --> UC_008
+A --> UC_008
+R --> UC_008
+M --> UC_008
+C --> UC_009
+R --> UC_009
+M --> UC_009
+@enduml

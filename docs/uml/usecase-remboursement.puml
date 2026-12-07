@@ -1,0 +1,10 @@
+@startuml
+left to right direction
+actor "Administrateur" as M
+actor "Responsable" as R
+rectangle "Remboursement" {
+  usecase "UC-040 — Enregistrer paiement simulé" as UC_040
+}
+R --> UC_040
+M --> UC_040
+@enduml

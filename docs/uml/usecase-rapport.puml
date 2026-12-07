@@ -1,0 +1,14 @@
+@startuml
+left to right direction
+actor "Analyste" as A
+actor "Conseiller" as C
+actor "Administrateur" as M
+actor "Responsable" as R
+rectangle "Rapport" {
+  usecase "UC-061 — Exporter rapport" as UC_061
+}
+C --> UC_061
+A --> UC_061
+R --> UC_061
+M --> UC_061
+@enduml

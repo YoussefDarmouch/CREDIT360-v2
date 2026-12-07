@@ -1,0 +1,27 @@
+@startuml
+left to right direction
+actor "Analyste" as A
+actor "Conseiller" as C
+actor "Administrateur" as M
+actor "Responsable" as R
+rectangle "Recharge" {
+  usecase "UC-045 — Simuler recharge" as UC_045
+  usecase "UC-046 — Demander recharge" as UC_046
+  usecase "UC-047 — Valider recharge" as UC_047
+  usecase "UC-048 — Refuser recharge" as UC_048
+  usecase "UC-049 — Exécuter recharge simulée" as UC_049
+}
+C --> UC_045
+A --> UC_045
+R --> UC_045
+M --> UC_045
+C --> UC_046
+R --> UC_046
+M --> UC_046
+R --> UC_047
+M --> UC_047
+R --> UC_048
+M --> UC_048
+R --> UC_049
+M --> UC_049
+@enduml

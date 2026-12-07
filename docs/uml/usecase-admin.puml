@@ -1,0 +1,22 @@
+@startuml
+left to right direction
+actor "Administrateur" as M
+rectangle "Admin" {
+  usecase "UC-062 — Créer utilisateur" as UC_062
+  usecase "UC-063 — Modifier utilisateur" as UC_063
+  usecase "UC-064 — Modifier permissions" as UC_064
+  usecase "UC-065 — Gérer produit crédit" as UC_065
+  usecase "UC-066 — Gérer pièces requises" as UC_066
+  usecase "UC-067 — Modifier seuil" as UC_067
+  usecase "UC-068 — Modifier paramètre" as UC_068
+  usecase "UC-069 — Consulter audit" as UC_069
+}
+M --> UC_062
+M --> UC_063
+M --> UC_064
+M --> UC_065
+M --> UC_066
+M --> UC_067
+M --> UC_068
+M --> UC_069
+@enduml

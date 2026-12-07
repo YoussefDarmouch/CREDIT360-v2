@@ -1,0 +1,23 @@
+spring:
+  datasource:
+    url: ${CREDIT360_TEST_DB_URL}
+    username: ${CREDIT360_TEST_DB_USERNAME}
+    password: ${CREDIT360_TEST_DB_PASSWORD}
+  flyway:
+    locations: classpath:db/migration,classpath:db/demo-migration
+    url: ${CREDIT360_TEST_FLYWAY_DB_URL}
+    user: ${CREDIT360_TEST_FLYWAY_DB_USERNAME}
+    password: ${CREDIT360_TEST_FLYWAY_DB_PASSWORD}
+    init-sqls:
+      - "IF DB_NAME() <> 'credit360_test' THROW 51000, 'Tests must target credit360_test', 1"
+
+logging:
+  level:
+    ma.credit360: WARN
+
+credit360:
+  security:
+    jwt-secret-base64: ${CREDIT360_TEST_JWT_SECRET_BASE64}
+    cookie-secure: false
+  storage:
+    directory: ${CREDIT360_TEST_FILE_STORAGE_PATH:./target/credit360-test-files}

@@ -1,0 +1,21 @@
+@startuml
+left to right direction
+actor "Analyste" as A
+actor "Conseiller" as C
+actor "Administrateur" as M
+actor "Responsable" as R
+actor "Système" as Systeme
+rectangle "Impaye" {
+  usecase "UC-042 — Détecter retards" as UC_042
+  usecase "UC-043 — Consulter impayés" as UC_043
+  usecase "UC-044 — Enregistrer action recouvrement" as UC_044
+}
+Systeme --> UC_042
+C --> UC_043
+A --> UC_043
+R --> UC_043
+M --> UC_043
+C --> UC_044
+R --> UC_044
+M --> UC_044
+@enduml

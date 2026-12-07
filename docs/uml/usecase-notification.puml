@@ -1,0 +1,19 @@
+@startuml
+left to right direction
+actor "Analyste" as A
+actor "Conseiller" as C
+actor "Administrateur" as M
+actor "Responsable" as R
+rectangle "Notification" {
+  usecase "UC-058 — Lister notifications" as UC_058
+  usecase "UC-059 — Marquer notification lue" as UC_059
+}
+C --> UC_058
+A --> UC_058
+R --> UC_058
+M --> UC_058
+C --> UC_059
+A --> UC_059
+R --> UC_059
+M --> UC_059
+@enduml

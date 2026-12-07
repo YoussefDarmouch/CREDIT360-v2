@@ -1,0 +1,26 @@
+@startuml
+left to right direction
+actor "Analyste" as A
+actor "Conseiller" as C
+actor "Administrateur" as M
+actor "Responsable" as R
+rectangle "Credit" {
+  usecase "UC-037 — Mettre en place" as UC_037
+  usecase "UC-038 — Consulter crédits" as UC_038
+  usecase "UC-039 — Consulter échéancier" as UC_039
+  usecase "UC-041 — Clôturer crédit" as UC_041
+}
+C --> UC_037
+R --> UC_037
+M --> UC_037
+C --> UC_038
+A --> UC_038
+R --> UC_038
+M --> UC_038
+C --> UC_039
+A --> UC_039
+R --> UC_039
+M --> UC_039
+R --> UC_041
+M --> UC_041
+@enduml

@@ -1,0 +1,15 @@
+spring:
+  datasource:
+    url: ${CREDIT360_DB_URL}
+    username: ${CREDIT360_DB_USERNAME}
+    password: ${CREDIT360_DB_PASSWORD}
+  flyway:
+    locations: classpath:db/migration
+
+logging:
+  level:
+    ma.credit360: INFO
+
+credit360:
+  security:
+    cookie-secure: ${CREDIT360_COOKIE_SECURE:true}

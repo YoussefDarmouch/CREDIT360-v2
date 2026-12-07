@@ -1,0 +1,18 @@
+@startuml
+left to right direction
+actor "Conseiller" as C
+actor "Client" as Client
+actor "Administrateur" as M
+actor "Responsable" as R
+rectangle "Signature" {
+  usecase "UC-035 — Envoyer OTP" as UC_035
+  usecase "UC-036 — Confirmer signature" as UC_036
+}
+C --> UC_035
+R --> UC_035
+M --> UC_035
+C --> UC_036
+R --> UC_036
+M --> UC_036
+Client --> UC_036
+@enduml

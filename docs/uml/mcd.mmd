@@ -1,0 +1,171 @@
+erDiagram
+    UTILISATEURS {
+        string identifiant
+    }
+    SESSIONS {
+        string identifiant
+    }
+    UTILISATEURS ||--o{ SESSIONS : "utilisateur_id"
+    PASSWORD_RESET_TOKENS {
+        string identifiant
+    }
+    UTILISATEURS ||--o{ PASSWORD_RESET_TOKENS : "utilisateur_id"
+    ROLES_PERMISSIONS {
+        string identifiant
+    }
+    SEUILS_HABILITATIONS {
+        string identifiant
+    }
+    PARAMETRES_SYSTEME {
+        string identifiant
+    }
+    JOURNAUX_AUDIT {
+        string identifiant
+    }
+    UTILISATEURS o|--o{ JOURNAUX_AUDIT : "acteur_id"
+    CLIENTS {
+        string identifiant
+        string CIN
+        date date_naissance
+        string situation_familiale_optionnelle
+        int personnes_a_charge_optionnel
+        string coordonnees_ville_pays
+        string situation_professionnelle
+        string profession_detaillee_optionnelle
+    }
+    UTILISATEURS ||--o{ CLIENTS : "cree_par_id"
+    TYPES_CREDITS {
+        string identifiant
+    }
+    PIECES_REQUISES {
+        string identifiant
+    }
+    TYPES_CREDITS ||--o{ PIECES_REQUISES : "type_credit_id"
+    DOSSIERS {
+        string identifiant
+    }
+    CLIENTS ||--o{ DOSSIERS : "client_id"
+    TYPES_CREDITS ||--o{ DOSSIERS : "type_credit_id"
+    UTILISATEURS ||--o{ DOSSIERS : "cree_par_id"
+    UTILISATEURS o|--o{ DOSSIERS : "analyste_affecte_id"
+    DOSSIER_EXIGENCES {
+        string identifiant
+    }
+    DOSSIERS ||--o{ DOSSIER_EXIGENCES : "dossier_id"
+    PIECES_REQUISES ||--o{ DOSSIER_EXIGENCES : "piece_requise_id"
+    SIMULATIONS {
+        string identifiant
+    }
+    DOSSIERS o|--o{ SIMULATIONS : "dossier_id"
+    UTILISATEURS ||--o{ SIMULATIONS : "utilisateur_id"
+    TYPES_CREDITS ||--o{ SIMULATIONS : "type_credit_id"
+    FICHIERS {
+        string identifiant
+    }
+    PIECES_DEPOSEES {
+        string identifiant
+    }
+    DOSSIERS ||--o{ PIECES_DEPOSEES : "dossier_id"
+    DOSSIER_EXIGENCES ||--o{ PIECES_DEPOSEES : "exigence_id"
+    FICHIERS ||--o{ PIECES_DEPOSEES : "fichier_id"
+    UTILISATEURS ||--o{ PIECES_DEPOSEES : "depose_par_id"
+    ANALYSES_DOSSIERS {
+        string identifiant
+    }
+    DOSSIERS ||--o{ ANALYSES_DOSSIERS : "dossier_id"
+    UTILISATEURS ||--o{ ANALYSES_DOSSIERS : "analyste_id"
+    COMPLEMENTS_DOSSIERS {
+        string identifiant
+    }
+    DOSSIERS ||--o{ COMPLEMENTS_DOSSIERS : "dossier_id"
+    UTILISATEURS ||--o{ COMPLEMENTS_DOSSIERS : "demande_par_id"
+    DECISIONS {
+        string identifiant
+    }
+    DOSSIERS ||--o{ DECISIONS : "dossier_id"
+    ANALYSES_DOSSIERS ||--o{ DECISIONS : "analyse_id"
+    UTILISATEURS ||--o{ DECISIONS : "decide_par_id"
+    HISTORIQUE_STATUTS {
+        string identifiant
+    }
+    DOSSIERS ||--o{ HISTORIQUE_STATUTS : "dossier_id"
+    UTILISATEURS o|--o{ HISTORIQUE_STATUTS : "acteur_id"
+    DOCUMENTS_DOSSIERS {
+        string identifiant
+    }
+    DOSSIERS ||--o{ DOCUMENTS_DOSSIERS : "dossier_id"
+    FICHIERS ||--o{ DOCUMENTS_DOSSIERS : "fichier_id"
+    SIGNATURE_OTP_CHALLENGES {
+        string identifiant
+    }
+    DOCUMENTS_DOSSIERS ||--o{ SIGNATURE_OTP_CHALLENGES : "document_id"
+    UTILISATEURS o|--o{ SIGNATURE_OTP_CHALLENGES : "utilisateur_id"
+    CLIENTS o|--o{ SIGNATURE_OTP_CHALLENGES : "client_id"
+    SIGNATURES_DIGITALES {
+        string identifiant
+    }
+    DOCUMENTS_DOSSIERS ||--o{ SIGNATURES_DIGITALES : "document_id"
+    SIGNATURE_OTP_CHALLENGES ||--o| SIGNATURES_DIGITALES : "challenge_id"
+    CREDITS {
+        string identifiant
+    }
+    DOSSIERS ||--o| CREDITS : "dossier_id"
+    OPERATIONS_DEBLOCAGE {
+        string identifiant
+    }
+    DOSSIERS ||--o| OPERATIONS_DEBLOCAGE : "dossier_id"
+    ECHEANCES {
+        string identifiant
+    }
+    CREDITS ||--o{ ECHEANCES : "credit_id"
+    REMBOURSEMENTS {
+        string identifiant
+    }
+    CREDITS ||--o{ REMBOURSEMENTS : "credit_id"
+    AFFECTATIONS_REMBOURSEMENTS {
+        string identifiant
+    }
+    REMBOURSEMENTS ||--o{ AFFECTATIONS_REMBOURSEMENTS : "remboursement_id"
+    ECHEANCES ||--o{ AFFECTATIONS_REMBOURSEMENTS : "echeance_id"
+    GARANTIES {
+        string identifiant
+    }
+    CREDITS ||--o{ GARANTIES : "credit_id"
+    ALERTES_IMPAYES {
+        string identifiant
+    }
+    ECHEANCES ||--o{ ALERTES_IMPAYES : "echeance_id"
+    ACTIONS_RECOUVREMENT {
+        string identifiant
+    }
+    ALERTES_IMPAYES ||--o{ ACTIONS_RECOUVREMENT : "alerte_id"
+    UTILISATEURS ||--o{ ACTIONS_RECOUVREMENT : "acteur_id"
+    FICHIERS o|--o{ ACTIONS_RECOUVREMENT : "fichier_id"
+    RECHARGES_CREDITS {
+        string identifiant
+    }
+    CREDITS ||--o{ RECHARGES_CREDITS : "ancien_credit_id"
+    DOSSIERS ||--o| RECHARGES_CREDITS : "nouveau_dossier_id"
+    UTILISATEURS ||--o{ RECHARGES_CREDITS : "demande_par_id"
+    UTILISATEURS o|--o{ RECHARGES_CREDITS : "valide_par_id"
+    MAINLEVEES {
+        string identifiant
+    }
+    GARANTIES ||--o{ MAINLEVEES : "garantie_id"
+    UTILISATEURS ||--o{ MAINLEVEES : "demande_par_id"
+    UTILISATEURS o|--o{ MAINLEVEES : "valide_par_id"
+    FICHIERS o|--o{ MAINLEVEES : "fichier_id"
+    ASSURANCES_CREDITS {
+        string identifiant
+    }
+    DOSSIERS ||--o{ ASSURANCES_CREDITS : "dossier_id"
+    CREDITS o|--o{ ASSURANCES_CREDITS : "credit_id"
+    FICHIERS o|--o{ ASSURANCES_CREDITS : "consentement_fichier_id"
+    NOTIFICATIONS {
+        string identifiant
+    }
+    UTILISATEURS ||--o{ NOTIFICATIONS : "destinataire_id"
+    DOSSIERS o|--o{ NOTIFICATIONS : "dossier_id"
+    OUTBOX {
+        string identifiant
+    }

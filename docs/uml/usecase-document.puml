@@ -1,0 +1,12 @@
+@startuml
+left to right direction
+actor "Conseiller" as C
+actor "Administrateur" as M
+actor "Responsable" as R
+rectangle "Document" {
+  usecase "UC-034 — Préparer contrat" as UC_034
+}
+C --> UC_034
+R --> UC_034
+M --> UC_034
+@enduml

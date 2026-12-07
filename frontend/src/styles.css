@@ -1,0 +1,78 @@
+:root {
+  --color-primary: #F26A0A;
+  --color-primary-hover: #E45F05;
+  --color-primary-light: #FFF1E7;
+  --color-navy: #0B1730;
+  --color-navy-2: #10203F;
+  --color-sidebar: #071425;
+  --color-background: #F5F7FA;
+  --color-surface: #FFFFFF;
+  --color-border: #E6EBF2;
+  --color-text: #1C2740;
+  --color-secondary: #6B778C;
+  --color-muted: #9AA5B5;
+  --color-success: #22C55E;
+  --color-success-light: #EAFBF1;
+  --color-info: #3B82F6;
+  --color-info-light: #EAF2FF;
+  --color-warning: #F59E0B;
+  --color-warning-light: #FFF5E5;
+  --color-danger: #EF4444;
+  --color-danger-light: #FDECEC;
+  color-scheme: light;
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  color: var(--color-text);
+  background: var(--color-background);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; background: var(--color-background); }
+button, input { font: inherit; }
+.auth-shell { min-height: 100vh; display: grid; place-items: center; padding: 2rem 1rem; background: radial-gradient(circle at 12% 15%, #fff 0, var(--color-background) 42%, var(--color-border) 100%); }
+.auth-card { width: min(100%, 29rem); padding: clamp(1.5rem, 6vw, 2.75rem); background: #fff; border: 1px solid var(--color-border); border-radius: 1rem; box-shadow: 0 24px 70px var(--color-navy-2)14; }
+.brand-mark { width: 3.5rem; height: 3.5rem; display: grid; place-items: center; border-radius: .95rem; background: var(--color-primary); color: white; font-weight: 800; letter-spacing: -.08em; font-size: 1.05rem; margin-bottom: 1.5rem; }
+.brand-mark.small { width: 2.5rem; height: 2.5rem; border-radius: .7rem; margin: 0; font-size: .82rem; }
+.eyebrow { margin: 0 0 .55rem; color: var(--color-primary); font-size: .7rem; font-weight: 800; letter-spacing: .12em; }
+h1 { margin: 0; color: var(--color-navy); font-size: clamp(1.8rem, 6vw, 2.3rem); line-height: 1.15; letter-spacing: -.04em; }
+.intro { margin: .8rem 0 1.6rem; color: var(--color-secondary); line-height: 1.6; }
+form { display: grid; gap: .65rem; }
+label { margin-top: .4rem; color: var(--color-text); font-size: .88rem; font-weight: 700; }
+input { width: 100%; height: 3.1rem; padding: 0 .9rem; border: 1px solid var(--color-border); border-radius: .55rem; color: var(--color-text); background: #fff; outline: none; transition: border-color .15s, box-shadow .15s; }
+input:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary)1a; }
+.primary-button { min-height: 3rem; display: inline-flex; align-items: center; justify-content: center; margin-top: .75rem; padding: .75rem 1rem; border: 0; border-radius: .55rem; background: var(--color-primary); color: #fff; font-weight: 750; text-decoration: none; cursor: pointer; transition: background .15s, transform .15s; }
+.primary-button:hover:not(:disabled) { background: var(--color-primary-hover); transform: translateY(-1px); }
+.primary-button:disabled { opacity: .55; cursor: not-allowed; }
+.text-link, .back-link { display: inline-block; color: var(--color-primary); font-size: .9rem; font-weight: 700; text-decoration: none; }
+.text-link { margin-top: 1.2rem; }
+.back-link { margin-bottom: 2rem; }
+.text-link:hover, .back-link:hover { text-decoration: underline; }
+.security-note { margin: 2rem 0 0; padding-top: 1rem; border-top: 1px solid var(--color-border); color: var(--color-muted); font-size: .78rem; }
+.form-error, .field-error { color: var(--color-primary); }
+.form-error { margin: 1.2rem 0; padding: .8rem; border: 1px solid var(--color-danger-light); border-radius: .55rem; background: var(--color-danger-light); font-size: .9rem; }
+.field-error { font-size: .8rem; }
+.success-message { margin: 1.3rem 0; padding: 1rem; border: 1px solid var(--color-success-light); border-radius: .55rem; color: var(--color-success); background: var(--color-success-light); line-height: 1.55; }
+.button-link { width: 100%; }
+.status-card { text-align: center; }
+.status-code { margin-bottom: .4rem; color: var(--color-primary); font-size: 3.4rem; font-weight: 850; letter-spacing: -.08em; }
+.home-shell { min-height: 100vh; max-width: 75rem; margin: 0 auto; padding: 1.5rem clamp(1rem, 4vw, 3rem); }
+.app-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .5rem 0 1.3rem; border-bottom: 1px solid var(--color-border); color: var(--color-navy); font-weight: 800; }
+.brand-lockup { display: flex; align-items: center; gap: .75rem; }
+.quiet-button { padding: .65rem .9rem; border: 1px solid var(--color-border); border-radius: .5rem; color: var(--color-text); background: white; cursor: pointer; }
+.quiet-button:hover { border-color: var(--color-primary); color: var(--color-primary); }
+.welcome-panel { max-width: 52rem; margin: clamp(4rem, 12vh, 8rem) auto 0; padding: clamp(1.5rem, 5vw, 3rem); border: 1px solid var(--color-border); border-radius: 1rem; background: white; box-shadow: 0 24px 70px var(--color-navy-2)10; }
+.permission-summary { display: inline-flex; flex-direction: column; gap: .2rem; min-width: 12rem; margin-top: .7rem; padding: 1rem 1.2rem; border-left: 3px solid var(--color-primary); border-radius: .3rem; background: var(--color-background); }
+.permission-summary strong { color: var(--color-navy); font-size: 1.5rem; }
+.permission-summary span, .environment-note { color: var(--color-muted); font-size: .85rem; }
+.environment-note { max-width: 52rem; margin: 1rem auto; }
+@media (max-width: 480px) { .auth-shell { padding: 1rem; } .auth-card { padding: 1.35rem; } .home-shell { padding: 1rem; } }
+
+/* Administration theme shared by dashboard, catalogues, forms and tables. */
+.admin-content .panel { background: var(--color-surface); border-color: var(--color-border); border-radius: .9rem; box-shadow: 0 8px 26px #10203f0a; }
+.admin-content th { background: var(--color-background); color: var(--color-secondary); }
+.admin-content .primary, .admin-content .primary-button { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+.admin-content .primary:hover:not(:disabled), .admin-content .primary-button:hover:not(:disabled) { background: var(--color-primary-hover); border-color: var(--color-primary-hover); }
+.admin-content .status:not(.off) { color: var(--color-success); background: var(--color-success-light); }
+.admin-content .status.off { color: var(--color-muted); background: var(--color-background); }
+.admin-content input:focus, .admin-content select:focus { border-color: var(--color-primary); outline-color: var(--color-primary-light); }

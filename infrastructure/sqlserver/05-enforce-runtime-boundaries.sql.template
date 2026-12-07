@@ -1,0 +1,116 @@
+/*
+ * Idempotent least-privilege correction for CRÉDIT 360° databases only.
+ * Run in SSMS as a DBA after the migrations have created the protected objects.
+ * Safe to rerun. It does not create/drop databases, users, tables, or data.
+ * It must be reviewed/executed once for test and again after approved dev migrations.
+ */
+
+USE [credit360_test];
+GO
+IF DB_NAME() <> N'credit360_test' THROW 51010, 'Wrong database context.', 1;
+IF DATABASE_PRINCIPAL_ID(N'credit360_test_runtime_role') IS NULL
+    THROW 51011, 'Credit360 test runtime role is missing.', 1;
+IF DATABASE_PRINCIPAL_ID(N'credit360_test_migrator_role') IS NULL
+    THROW 51012, 'Credit360 test migrator role is missing.', 1;
+IF EXISTS (
+    SELECT 1
+    FROM sys.server_role_members srm
+    JOIN sys.server_principals member_login ON member_login.principal_id = srm.member_principal_id
+    WHERE member_login.name IN (N'credit360_test_runtime_login', N'credit360_test_migrator_login')
+)
+    THROW 51013, 'Test runtime/migrator logins must not belong to any server role.', 1;
+IF OBJECT_ID(N'dbo.audit_logs', N'U') IS NULL OR OBJECT_ID(N'dbo.flyway_schema_history', N'U') IS NULL
+    THROW 51015, 'Run this script after the test migrations have created audit and Flyway tables.', 1;
+
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+/* Do not let either dedicated principal inherit broad database administration. */
+IF IS_ROLEMEMBER(N'db_owner', N'credit360_test_runtime') = 1
+    ALTER ROLE [db_owner] DROP MEMBER [credit360_test_runtime];
+IF IS_ROLEMEMBER(N'db_ddladmin', N'credit360_test_runtime') = 1
+    ALTER ROLE [db_ddladmin] DROP MEMBER [credit360_test_runtime];
+IF IS_ROLEMEMBER(N'db_owner', N'credit360_test_migrator') = 1
+    ALTER ROLE [db_owner] DROP MEMBER [credit360_test_migrator];
+IF IS_ROLEMEMBER(N'db_ddladmin', N'credit360_test_migrator') = 1
+    ALTER ROLE [db_ddladmin] DROP MEMBER [credit360_test_migrator];
+IF IS_ROLEMEMBER(N'db_securityadmin', N'credit360_test_runtime') = 1
+    ALTER ROLE [db_securityadmin] DROP MEMBER [credit360_test_runtime];
+IF IS_ROLEMEMBER(N'db_accessadmin', N'credit360_test_runtime') = 1
+    ALTER ROLE [db_accessadmin] DROP MEMBER [credit360_test_runtime];
+IF IS_ROLEMEMBER(N'db_securityadmin', N'credit360_test_migrator') = 1
+    ALTER ROLE [db_securityadmin] DROP MEMBER [credit360_test_migrator];
+IF IS_ROLEMEMBER(N'db_accessadmin', N'credit360_test_migrator') = 1
+    ALTER ROLE [db_accessadmin] DROP MEMBER [credit360_test_migrator];
+
+/* Runtime keeps normal schema DML. These object DENYs override schema GRANTs. */
+GRANT SELECT, INSERT ON OBJECT::dbo.audit_logs TO [credit360_test_runtime_role];
+DENY UPDATE, DELETE ON OBJECT::dbo.audit_logs TO [credit360_test_runtime_role];
+DENY SELECT, INSERT, UPDATE, DELETE ON OBJECT::dbo.flyway_schema_history TO [credit360_test_runtime_role];
+
+/* Explicitly prohibit runtime DDL, including objects in dbo. */
+DENY CREATE TABLE, CREATE VIEW, CREATE PROCEDURE, CREATE FUNCTION,
+     CREATE SCHEMA, CREATE SEQUENCE, CREATE TYPE
+TO [credit360_test_runtime_role];
+DENY ALTER ANY SCHEMA TO [credit360_test_runtime_role];
+DENY ALTER ON SCHEMA::dbo TO [credit360_test_runtime_role];
+
+/* Dev identities must not be mapped into the test database. If they are,
+   block database connection for those specific principals without touching
+   any unrelated login or database user. */
+IF DATABASE_PRINCIPAL_ID(N'credit360_runtime') IS NOT NULL
+    DENY CONNECT TO [credit360_runtime];
+IF DATABASE_PRINCIPAL_ID(N'credit360_migrator') IS NOT NULL
+    DENY CONNECT TO [credit360_migrator];
+COMMIT TRANSACTION;
+GO
+
+/* After dev migrations have been approved/applied, execute this same block
+   in a separate SSMS query window with USE [credit360_db] and these dev names:
+
+USE [credit360_db];
+IF DB_NAME() <> N'credit360_db' THROW 51010, 'Wrong database context.', 1;
+IF DATABASE_PRINCIPAL_ID(N'credit360_runtime_role') IS NULL
+    THROW 51011, 'Credit360 dev runtime role is missing.', 1;
+IF DATABASE_PRINCIPAL_ID(N'credit360_migrator_role') IS NULL
+    THROW 51012, 'Credit360 dev migrator role is missing.', 1;
+IF EXISTS (
+    SELECT 1
+    FROM sys.server_role_members srm
+    JOIN sys.server_principals member_login ON member_login.principal_id = srm.member_principal_id
+    WHERE member_login.name IN (N'credit360_runtime_login', N'credit360_migrator_login')
+)
+    THROW 51013, 'Development runtime/migrator logins must not belong to any server role.', 1;
+IF OBJECT_ID(N'dbo.audit_logs', N'U') IS NULL OR OBJECT_ID(N'dbo.flyway_schema_history', N'U') IS NULL
+    THROW 51015, 'Run this script after the dev migrations have created audit and Flyway tables.', 1;
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+IF IS_ROLEMEMBER(N'db_owner', N'credit360_runtime') = 1
+    ALTER ROLE [db_owner] DROP MEMBER [credit360_runtime];
+IF IS_ROLEMEMBER(N'db_ddladmin', N'credit360_runtime') = 1
+    ALTER ROLE [db_ddladmin] DROP MEMBER [credit360_runtime];
+IF IS_ROLEMEMBER(N'db_owner', N'credit360_migrator') = 1
+    ALTER ROLE [db_owner] DROP MEMBER [credit360_migrator];
+IF IS_ROLEMEMBER(N'db_ddladmin', N'credit360_migrator') = 1
+    ALTER ROLE [db_ddladmin] DROP MEMBER [credit360_migrator];
+IF IS_ROLEMEMBER(N'db_securityadmin', N'credit360_runtime') = 1
+    ALTER ROLE [db_securityadmin] DROP MEMBER [credit360_runtime];
+IF IS_ROLEMEMBER(N'db_accessadmin', N'credit360_runtime') = 1
+    ALTER ROLE [db_accessadmin] DROP MEMBER [credit360_runtime];
+IF IS_ROLEMEMBER(N'db_securityadmin', N'credit360_migrator') = 1
+    ALTER ROLE [db_securityadmin] DROP MEMBER [credit360_migrator];
+IF IS_ROLEMEMBER(N'db_accessadmin', N'credit360_migrator') = 1
+    ALTER ROLE [db_accessadmin] DROP MEMBER [credit360_migrator];
+GRANT SELECT, INSERT ON OBJECT::dbo.audit_logs TO [credit360_runtime_role];
+DENY UPDATE, DELETE ON OBJECT::dbo.audit_logs TO [credit360_runtime_role];
+DENY SELECT, INSERT, UPDATE, DELETE ON OBJECT::dbo.flyway_schema_history TO [credit360_runtime_role];
+DENY CREATE TABLE, CREATE VIEW, CREATE PROCEDURE, CREATE FUNCTION,
+     CREATE SCHEMA, CREATE SEQUENCE, CREATE TYPE
+TO [credit360_runtime_role];
+DENY ALTER ANY SCHEMA TO [credit360_runtime_role];
+DENY ALTER ON SCHEMA::dbo TO [credit360_runtime_role];
+IF DATABASE_PRINCIPAL_ID(N'credit360_test_runtime') IS NOT NULL
+    DENY CONNECT TO [credit360_test_runtime];
+IF DATABASE_PRINCIPAL_ID(N'credit360_test_migrator') IS NOT NULL
+    DENY CONNECT TO [credit360_test_migrator];
+COMMIT TRANSACTION;
+*/

@@ -1,0 +1,22 @@
+@startuml
+left to right direction
+actor "Analyste" as A
+actor "Conseiller" as C
+actor "Administrateur" as M
+actor "Responsable" as R
+rectangle "Piece" {
+  usecase "UC-015 — Déposer pièce" as UC_015
+  usecase "UC-016 — Retirer pièce" as UC_016
+  usecase "UC-017 — Télécharger pièce" as UC_017
+}
+C --> UC_015
+R --> UC_015
+M --> UC_015
+C --> UC_016
+R --> UC_016
+M --> UC_016
+C --> UC_017
+A --> UC_017
+R --> UC_017
+M --> UC_017
+@enduml

@@ -1,0 +1,20 @@
+sequenceDiagram
+ actor U as Signataire
+ participant F as Interface
+ participant API as SignatureService
+ participant DB as SQL Server
+ participant O as Canal OTP
+ F->>API: Demander challenge pour contrat courant
+ API->>DB: Vérifier identité, état et contrat; stocker digest et outbox
+ API-->>F: 202 challenge ID, expiration
+ O-->>U: OTP via canal vérifié
+ U->>F: Code
+ F->>API: Confirmer challenge
+ API->>DB: Verrouiller et contrôler expiration, identité, digest, version
+ alt Valide
+ API->>DB: Consommer challenge, créer signature, vérifier les trois
+ API-->>F: Signature enregistrée
+ else Invalide
+ API->>DB: Compteur sécurité si applicable
+ API-->>F: Erreur sans signature
+ end

@@ -1,0 +1,21 @@
+stateDiagram-v2
+    [*] --> A_COMPLETER
+    A_COMPLETER --> ANNULE : annuler
+    A_COMPLETER --> EN_ANALYSE : soumettre complet
+    EN_ANALYSE --> EN_COURS : prendre en charge
+    EN_COURS --> EN_ANALYSE : liberer
+    EN_COURS --> COMPLEMENT_REQUIS : demander complement
+    EN_COURS --> EN_ATTENTE_DECISION : terminer analyse
+    EN_ATTENTE_DECISION --> COMPLEMENT_REQUIS : demander complement
+    COMPLEMENT_REQUIS --> EN_ANALYSE : tous complements clos
+    EN_ATTENTE_DECISION --> EN_ATTENTE_DECISION : escalader
+    EN_ATTENTE_DECISION --> AJOURNE : ajourner
+    AJOURNE --> EN_ANALYSE : reprendre
+    EN_ATTENTE_DECISION --> REFUSE : refuser
+    EN_ATTENTE_DECISION --> ACCEPTE : valider
+    ACCEPTE --> SIGNE : trois signatures du contrat courant
+    SIGNE --> MIS_EN_PLACE : deblocage confirme
+    MIS_EN_PLACE --> SOLDE : obligations reglees
+    ANNULE --> [*]
+    REFUSE --> [*]
+    SOLDE --> [*]

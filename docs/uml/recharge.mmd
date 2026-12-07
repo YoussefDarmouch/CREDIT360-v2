@@ -1,0 +1,8 @@
+stateDiagram-v2
+ [*] --> EN_ATTENTE : demande et nouveau dossier
+ EN_ATTENTE --> REFUSEE : refus motivé
+ EN_ATTENTE --> VALIDEE : nouveau dossier signé et contrôle solde
+ VALIDEE --> EXECUTEE : exécution atomique simulée
+ VALIDEE --> VALIDEE : échec sans mutation ou recalcul requis
+ REFUSEE --> [*]
+ EXECUTEE --> [*]

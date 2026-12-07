@@ -1,0 +1,19 @@
+flowchart TD
+ A[Crédit ACTIF] --> B{Échéance réglée ?}
+ B -- Non --> C[Calcul jours de retard]
+ C --> D{Niveau 30 / 60 / 90 jours ?}
+ D -- Oui --> E[Alerte et action habilitée]
+ D -- Non --> F[Suivi retard]
+ E --> G[Enregistrer ou importer paiement]
+ F --> G
+ B -- Oui --> G
+ G --> H{Toutes obligations réglées ?}
+ H -- Non --> A
+ H -- Oui --> I[SOLDE]
+ I --> J{Garantie active ?}
+ J -- Oui --> K[Demande mainlevée]
+ K --> L{Validation indépendante ?}
+ L -- Non --> M[Refus motivé]
+ L -- Oui --> N[Certificat et délivrance]
+ J -- Non --> O[Clôture]
+ N --> O

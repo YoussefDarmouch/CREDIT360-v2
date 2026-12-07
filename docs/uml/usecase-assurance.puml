@@ -1,0 +1,22 @@
+@startuml
+left to right direction
+actor "Conseiller" as C
+actor "Administrateur" as M
+actor "Responsable" as R
+rectangle "Assurance" {
+  usecase "UC-054 — Proposer assurance" as UC_054
+  usecase "UC-055 — Souscrire assurance" as UC_055
+  usecase "UC-056 — Activer assurance" as UC_056
+  usecase "UC-057 — Résilier assurance" as UC_057
+}
+C --> UC_054
+R --> UC_054
+M --> UC_054
+C --> UC_055
+R --> UC_055
+M --> UC_055
+R --> UC_056
+M --> UC_056
+R --> UC_057
+M --> UC_057
+@enduml

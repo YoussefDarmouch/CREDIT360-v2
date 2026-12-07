@@ -1,0 +1,31 @@
+@startuml
+left to right direction
+actor "Analyste" as A
+actor "Conseiller" as C
+actor "Administrateur" as M
+actor "Public" as Public
+actor "Responsable" as R
+rectangle "Auth" {
+  usecase "UC-001 — Connexion" as UC_001
+  usecase "UC-002 — Déconnexion" as UC_002
+  usecase "UC-003 — Demander reset" as UC_003
+  usecase "UC-004 — Réinitialiser mot de passe" as UC_004
+  usecase "UC-005 — Consulter profil" as UC_005
+  usecase "UC-006 — Changer mot de passe" as UC_006
+}
+Public --> UC_001
+C --> UC_002
+A --> UC_002
+R --> UC_002
+M --> UC_002
+Public --> UC_003
+Public --> UC_004
+C --> UC_005
+A --> UC_005
+R --> UC_005
+M --> UC_005
+C --> UC_006
+A --> UC_006
+R --> UC_006
+M --> UC_006
+@enduml

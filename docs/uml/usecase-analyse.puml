@@ -1,0 +1,28 @@
+@startuml
+left to right direction
+actor "Analyste" as A
+actor "Administrateur" as M
+actor "Responsable" as R
+rectangle "Analyse" {
+  usecase "UC-020 — Voir file analyse" as UC_020
+  usecase "UC-021 — Prendre en charge" as UC_021
+  usecase "UC-022 — Libérer dossier" as UC_022
+  usecase "UC-023 — Enregistrer analyse" as UC_023
+  usecase "UC-024 — Terminer analyse" as UC_024
+}
+A --> UC_020
+R --> UC_020
+M --> UC_020
+A --> UC_021
+R --> UC_021
+M --> UC_021
+A --> UC_022
+R --> UC_022
+M --> UC_022
+A --> UC_023
+R --> UC_023
+M --> UC_023
+A --> UC_024
+R --> UC_024
+M --> UC_024
+@enduml

@@ -1,0 +1,31 @@
+flowchart TD
+ A[Créer dossier] --> B[Déposer pièces]
+ B --> C{Complet ?}
+ C -- Non --> B
+ C -- Oui --> D[Soumettre et prendre en charge]
+ D --> E[Analyser]
+ E --> F{Complément nécessaire ?}
+ F -- Oui --> G[Demander et recevoir réponse]
+ G --> H{Réponse suffisante ?}
+ H -- Non --> G
+ H -- Oui --> D
+ F -- Non --> I[Terminer analyse]
+ I --> J{Décision habilitée ?}
+ J -- Non --> K[Escalade]
+ K --> J
+ J -- Oui --> L{Décision}
+ L -- Refus --> M[REFUSE]
+ L -- Ajournement --> N[AJOURNE]
+ N --> D
+ L -- Validation --> O{Eligible et séparation respectée ?}
+ O -- Non --> I
+ O -- Oui --> P[ACCEPTE : contrat versionné]
+ P --> Q[OTP individuel]
+ Q --> R{Trois signatures valides ?}
+ R -- Non --> Q
+ R -- Oui --> S[SIGNE]
+ S --> T[Demande de mise en place idempotente]
+ T --> U{Confirmation de déblocage ?}
+ U -- Non --> V[Attente ou réconciliation]
+ V --> U
+ U -- Oui --> W[MIS_EN_PLACE : crédit et échéancier]

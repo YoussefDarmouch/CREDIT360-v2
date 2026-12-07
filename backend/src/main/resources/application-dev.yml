@@ -1,0 +1,20 @@
+spring:
+  datasource:
+    url: ${CREDIT360_DB_URL}
+    username: ${CREDIT360_DB_USERNAME}
+    password: ${CREDIT360_DB_PASSWORD}
+  flyway:
+    locations: classpath:db/migration,classpath:db/demo-migration
+
+logging:
+  level:
+    ma.credit360: INFO
+    ma.credit360.config.SecurityConfig: DEBUG
+    ma.credit360.security.ApiSecurityErrorHandler: DEBUG
+    ma.credit360.modules.auth.infrastructure.security.DatabaseJwtAuthenticationConverter: DEBUG
+
+credit360:
+  signatures:
+    demo-mode: ${CREDIT360_SIGNATURES_DEMO_MODE:false}
+    client-confirmation-url: ${CREDIT360_CLIENT_SIGNATURE_URL:http://localhost:4200/signature/client}
+    demo-outbox-directory: ${CREDIT360_SIGNATURES_DEMO_OUTBOX_DIRECTORY:${user.home}/.credit360/otp-outbox}
