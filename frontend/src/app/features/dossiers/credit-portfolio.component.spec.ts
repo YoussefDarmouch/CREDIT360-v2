@@ -31,6 +31,11 @@ describe('CreditPortfolioComponent', () => {
     expect(element.textContent).toContain('CRD-TEST');
     expect(element.textContent).toContain('Voir les détails');
     expect(element.textContent).toContain('150,000.00 MAD');
+    const desktopTable = element.querySelector('.desktop-only') as HTMLElement;
+    const mobileCards = element.querySelector('.mobile-credit-cards') as HTMLElement;
+    const desktopHidden = getComputedStyle(desktopTable).display === 'none';
+    const mobileHidden = getComputedStyle(mobileCards).display === 'none';
+    expect(desktopHidden).not.toBe(mobileHidden);
 
     fixture.componentInstance.loadSchedule(fixture.componentInstance.credits[0]);
     http.expectOne(`${base}/credits/CRD-TEST/echeances`).flush([{ number: 1, dueDate: '2026-02-01', principalDue: '2177.67', interestDue: '687.50', status: 'A_PAYER' }]);

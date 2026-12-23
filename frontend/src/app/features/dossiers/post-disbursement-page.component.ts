@@ -7,6 +7,7 @@ import { forkJoin, of } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { ModalFormComponent } from '../../shared/ui/ui-dialog.component';
 import { ToastComponent } from '../../shared/ui/ui-primitives.component';
+import { ImpayesWorkspaceComponent } from './impayes-workspace.component';
 import {
   CollateralOption, ConsentDocumentOption, CreditInsurance, Delinquency, InsuranceCreditOption,
   InsuranceTypeOption, PostDisbursementApiService, PostTopUpRequest, ReleaseCreditOption,
@@ -19,35 +20,23 @@ interface AllocationInput { principalAmount: number | null; interestAmount: numb
 @Component({
   selector: 'c360-post-disbursement-page',
   standalone: true,
-  imports: [DatePipe, DecimalPipe, FormsModule, ToastComponent, ModalFormComponent],
+  imports: [DatePipe, DecimalPipe, FormsModule, ToastComponent, ModalFormComponent, ImpayesWorkspaceComponent],
   template: `
-    <section class="heading">
-      <p class="eyebrow">SUIVI APRÈS MISE EN PLACE</p>
-      <h1>{{ title }}</h1>
-      <p>Les opérations financières sont simulées et historisées dans le périmètre autorisé.</p>
-    </section>
+    @if (section !== 'impayes') {
+      <section class="heading">
+        <p class="eyebrow">SUIVI APRÈS MISE EN PLACE</p>
+        <h1>{{ title }}</h1>
+        <p>Les opérations financières sont simulées et historisées dans le périmètre autorisé.</p>
+      </section>
+    }
 
-    @if (error) { <div class="notice error" role="alert">{{ error }}</div> }
-    @if (message) { <c360-toast [message]="message" tone="success" (dismiss)="message=''" /> }
-    @if (loading) { <p role="status">Chargement des données…</p> }
-    @else {
-      @if (section === 'impayes') {
-        <section class="panel">
-          <label class="check"><input type="checkbox" [(ngModel)]="includeClosed" (change)="load()"> Inclure les retards régularisés</label>
-          @if (delinquencies.length === 0) { <p class="empty">Aucun échéancier en retard dans votre périmètre.</p> }
-          @for (d of delinquencies; track d.installmentId) {
-            <article class="row">
-              <div><strong>{{ d.clientName }} · {{ d.creditReference }}</strong>
-                <p>{{ d.applicationReference }} · Échéance {{ d.installmentNumber }} du {{ d.dueDate | date:'mediumDate' }} · {{ d.daysLate }} jour(s)</p>
-                <small>{{ d.level }} · {{ d.status }} · Capital {{ d.principalRemaining | number:'1.2-2' }} MAD · Intérêts {{ d.interestRemaining | number:'1.2-2' }} MAD</small>
-              </div>
-              @if (d.id !== null && canCounselorOrHigher && auth.hasPermission('UC-044')) {
-                <div class="action"><button type="button" (click)="openOperation('collection',d)">Enregistrer une action</button></div>
-              }
-            </article>
-          }
-        </section>
-      }
+    @if (section === 'impayes') {
+      <c360-impayes-workspace />
+    } @else {
+      @if (error) { <div class="notice error" role="alert">{{ error }}</div> }
+      @if (message) { <c360-toast [message]="message" tone="success" (dismiss)="message=''" /> }
+      @if (loading) { <p role="status">Chargement des données…</p> }
+      @else {
 
       @if (section === 'recharges') {
         @if (canResponsibleOrAdmin && auth.hasPermission('UC-046')) { <section class="panel">
@@ -114,6 +103,7 @@ interface AllocationInput { principalAmount: number | null; interestAmount: numb
           </section>
         }
       }
+    }
     }
     @if(operation){<c360-modal-form [open]="!!operation" [title]="operationTitle" [size]="operation === 'topup' ? 'xl' : 'md'" eyebrow="Suivi post-octroi" [busy]="operationBusy||topUpSaving" (dismiss)="closeOperation()"><div modal-body class="operation-form">
       @if(operation==='collection'){<label>Action<select [(ngModel)]="operationKind"><option value="RELANCE">Relance</option><option value="MISE_EN_DEMEURE">Mise en demeure (brouillon)</option><option value="PROCEDURE">Procédure manuelle</option></select></label><label>Motif<input [(ngModel)]="operationReason" maxlength="1000" required placeholder="Saisir le motif"></label>}
@@ -293,7 +283,7 @@ export class PostDisbursementPageComponent implements OnInit {
     this.loading = true;
     this.error = '';
     if (this.section === 'impayes') {
-      this.api.delinquencies(this.includeClosed).subscribe({ next: value => { this.delinquencies = value; this.loading = false; }, error: error => this.failAndStop(error) });
+      this.loading = false;
     } else if (this.section === 'recharges') {
       forkJoin({ topUps: this.canResponsibleOrAdmin && this.auth.hasPermission('UC-046') ? this.api.topUps() : of([]), credits: this.api.topUpCredits() }).subscribe({
         next: value => { this.topUps = value.topUps; this.topUpCredits = value.credits; this.loading = false; }, error: error => this.failAndStop(error),
