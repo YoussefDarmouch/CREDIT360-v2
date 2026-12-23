@@ -1,0 +1,3 @@
+# Alertes et notifications
+Toast temporaire; alerte situation réelle; notification persistante; tâche action due. WorkflowNotifications utilise GET /notifications et PATCH /{id}/lue, UC-058/059; badge calculé sur items reçus; vérifier pagination. Pas de lien métier visible.
+Vérifier déclencheurs réels: soumission, complément, décision, signature, garantie, mise en place, impayé, recharge, assurance, solde, mainlevée. Pour chaque événement: trigger/destinataire/priorité/code/référence/date/read/lien/permission/dédoublonnage. Lien uniquement si contrat expose référence sûre. Aucun KPI/tâche fictif; Bloc 6 exclu.

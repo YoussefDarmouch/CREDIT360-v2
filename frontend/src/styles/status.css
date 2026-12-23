@@ -1,0 +1,39 @@
+.status, .badge, [class*=status-badge] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 100%;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid var(--info-border);
+  background: var(--info-soft);
+  color: var(--info);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.status.success, .status.active, .badge.success {
+  border-color: var(--success-border);
+  background: var(--success-soft);
+  color: var(--success);
+}
+.status.warning, .badge.warning {
+  border-color: var(--warning-border);
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.status.error, .status.danger, .badge.danger {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.admin-content .status:not(.off) {
+  border-color: var(--success-border);
+  color: var(--success);
+  background: var(--success-soft);
+}
+.admin-content .status.off {
+  border-color: var(--border-default);
+  color: var(--text-secondary);
+  background: var(--bg-surface-subtle);
+}

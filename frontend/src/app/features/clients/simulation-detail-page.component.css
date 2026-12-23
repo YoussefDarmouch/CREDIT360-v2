@@ -1,0 +1,23 @@
+﻿:host{display:block}
+.detail-heading{align-items:center}
+.detail-heading h1{margin:.25rem 0}
+.detail-heading p:last-child{margin:.4rem 0 0;color:var(--color-secondary)}
+.panel{margin:0 0 1rem;padding:clamp(1rem,2vw,1.5rem);border:1px solid var(--color-border);border-radius:.9rem;background:var(--color-surface);box-shadow:0 8px 26px #10203f0d}
+.result-heading,.section-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.result-heading h2,.section-heading h2{margin:.2rem 0 0;color:var(--color-navy);font-size:1.15rem}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.75rem;margin-top:1.2rem}
+.metrics article{display:grid;align-content:start;gap:.4rem;min-width:0;padding:1rem;border:1px solid var(--color-border);border-radius:.7rem;background:#F8FAFC}
+.metrics span{color:var(--color-secondary);font-size:.8rem}
+.metrics strong{color:var(--color-navy);font-size:clamp(1.05rem,1.5vw,1.35rem);font-variant-numeric:tabular-nums}
+.badge{display:inline-flex;padding:.3rem .6rem;border-radius:99px;background:var(--color-danger-light);color:var(--color-danger);font-size:.74rem;font-weight:750;white-space:nowrap}
+.badge.eligible{background:var(--color-success-light);color:var(--color-success)}
+.details-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:0;margin:1rem 0 0}
+.details-grid div{padding:.85rem .4rem;border-bottom:1px solid var(--color-border)}
+.details-grid dt{color:var(--color-secondary);font-size:.76rem}
+.details-grid dd{margin:.25rem 0 0;color:var(--color-navy);font-weight:650;overflow-wrap:anywhere}
+.disclaimer{margin:1.1rem 0 0;padding:.75rem;border-radius:.5rem;background:var(--color-info-light);color:var(--color-navy-2);font-size:.82rem}
+.error-state{display:grid;justify-items:start;gap:.6rem}
+.error-state p{margin:0;color:var(--color-secondary)}
+.state{text-align:center;color:var(--color-secondary)}
+.secondary{display:inline-flex;align-items:center;justify-content:center;min-height:2.4rem;padding:.55rem .8rem;border:1px solid var(--color-border);border-radius:.5rem;background:white;color:var(--color-navy);font-weight:700;text-decoration:none}
+@media(max-width:640px){.detail-heading,.result-heading{align-items:flex-start;flex-direction:column}.detail-heading>a{width:100%}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}

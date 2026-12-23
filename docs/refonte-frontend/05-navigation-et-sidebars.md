@@ -1,0 +1,4 @@
+# Navigation
+Existant: ClientLayout partagé, navigation filtrée hasPermission, groupes repliables, actif visible; sidebar fixe desktop/horizontale mobile; profil/logout en pied; topbar nom/rôle/notifications. Breadcrumb et mode réduit absents.
+Cible: AppShell stable, sidebar compacte scrollable et menu mobile clavier, topbar breadcrumb/espace/compteur réel/profil, PageHeader commun. Groupes adaptés C clients/simulation/dossiers; A instruction; R supervision/garanties/mise en place; M administration. Aucun droit ajouté.
+Canoniser /admin/credits et /credits. Retour depuis détail conserve filtre. Notification liée seulement si API fournit destination sûre. DENY, scope et état restent serveur. Tester aria, focus, Escape, contraste et viewport.

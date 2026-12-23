@@ -2,25 +2,27 @@ import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { PostDisbursementApiService, InsuranceRate } from '../../core/services/post-disbursement-api.service';
+import { ConfirmDialogComponent, ModalFormComponent } from '../../shared/ui/ui-dialog.component';
+import { ToastComponent } from '../../shared/ui/ui-primitives.component';
 
 @Component({
   selector: 'c360-insurance-rates-page',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, ModalFormComponent, ToastComponent, ConfirmDialogComponent],
   template: `
     <section class="heading">
       <p class="eyebrow">PARAMÉTRAGE DÉMONSTRATION</p>
       <h1>Taux des assurances</h1>
       <p>Aucun taux n’est préchargé. Les taux sont exprimés en pourcentage annuel. Un taux déjà utilisé dans une assurance ne peut pas être supprimé physiquement; l’écran proposera alors de le désactiver en conservant son historique.</p>
     </section>
+    <c360-confirm-dialog [open]="confirmationOpen" [title]="confirmationTitle" [message]="confirmationMessage" [busy]="saving" confirmLabel="Confirmer" (confirm)="confirmAction()" (cancel)="cancelConfirmation()" />
     <p class="formula">Prime mensuelle = capital assuré × taux annuel (%) / 1200</p>
 
     @if (error) { <div class="notice error" role="alert">{{ error }}</div> }
-    @if (message) { <div class="notice success" role="status">{{ message }}</div> }
+    @if (message) { <c360-toast [message]="message" tone="success" (dismiss)="message=''" /> }
 
-    <section class="panel">
-      <h2>{{ editing ? 'Modifier un taux' : 'Ajouter un taux' }}</h2>
-      <form class="form" (ngSubmit)="save()">
+    <button type="button" (click)="openCreate()">Ajouter un taux</button>
+    @if (formOpen) { <c360-modal-form [open]="formOpen" [title]="editing ? 'Modifier un taux' : 'Ajouter un taux'" eyebrow="Taux assurance" [busy]="saving" (dismiss)="cancelEdit()"><form modal-body id="insurance-rate-form" class="form" (ngSubmit)="save()">
         <label>Code du taux
           <input name="type" [(ngModel)]="type" required maxlength="50" pattern="[A-Za-z0-9_-]{2,50}"
             [readonly]="!!editing" placeholder="DECES">
@@ -31,12 +33,7 @@ import { PostDisbursementApiService, InsuranceRate } from '../../core/services/p
         <label>Taux annuel (%)
           <input name="rate" type="number" [(ngModel)]="rate" required min="0" max="999.999999" step="0.000001">
         </label>
-        <div class="form-actions">
-          <button type="submit" [disabled]="saving">{{ saving ? 'Enregistrement…' : editing ? 'Enregistrer les modifications' : 'Ajouter le taux' }}</button>
-          @if (editing) { <button class="secondary" type="button" [disabled]="saving" (click)="cancelEdit()">Annuler</button> }
-        </div>
-      </form>
-    </section>
+      </form><div modal-actions><button class="secondary" type="button" [disabled]="saving" (click)="cancelEdit()">Annuler</button><button type="submit" form="insurance-rate-form" [disabled]="saving">Enregistrer</button></div></c360-modal-form> }
 
     <section class="panel">
       <h2>Catalogue configuré</h2>
@@ -64,15 +61,15 @@ import { PostDisbursementApiService, InsuranceRate } from '../../core/services/p
     </section>
   `,
   styles: [`
-    :host{display:block}.heading h1{color:var(--color-navy);margin:.2rem 0}.heading p:last-child,.row p,.empty{color:var(--color-secondary)}
-    .eyebrow{color:var(--color-primary);font-size:.7rem;font-weight:800;letter-spacing:.1em}.formula{background:var(--color-info-light);color:var(--color-navy);padding:.8rem;border-radius:.55rem}
-    .panel{background:#fff;border:1px solid var(--color-border);border-radius:.8rem;padding:1rem;margin:1rem 0}.panel h2{font-size:1rem;color:var(--color-navy)}
-    .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.8rem;align-items:end}.form label{display:grid;gap:.3rem;color:var(--color-secondary);font-size:.8rem}
-    .form input{padding:.55rem;border:1px solid var(--color-border);border-radius:.4rem}.form input[readonly]{background:var(--color-background)}
-    .form-actions,.actions{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}.row{display:flex;justify-content:space-between;align-items:center;gap:1rem;border-top:1px solid var(--color-border);padding:.7rem 0}.row p{margin:.2rem 0}
-    button{border:0;border-radius:.45rem;background:var(--color-primary);color:#fff;padding:.6rem .8rem;font-weight:700;cursor:pointer}button:disabled{opacity:.55;cursor:wait}
-    button.secondary{background:var(--color-navy-2,#10203f)}button.warning{background:var(--color-warning,#f59e0b)}button.danger{background:var(--color-danger,#ef4444)}
-    .notice{padding:.7rem;border-radius:.5rem}.error{background:var(--color-danger-light);color:var(--color-danger)}.success{background:var(--color-success-light);color:var(--color-success)}
+    :host{display:block}.heading h1{color:var(--text-primary);margin:.2rem 0}.heading p:last-child,.row p,.empty{color:var(--text-secondary)}
+    .eyebrow{color:var(--primary-text);font-size:.7rem;font-weight:700;letter-spacing:.1em}.formula{background:var(--info-soft);color:var(--info);padding:.8rem;border-radius:var(--radius-sm)}
+    .panel{background:var(--bg-surface);border:1px solid var(--border-default);border-radius:var(--radius-lg);padding:1rem;margin:1rem 0}.panel h2{font-size:1rem;color:var(--text-primary)}
+    .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.8rem;align-items:end}.form label{display:grid;gap:.3rem;color:var(--text-secondary);font-size:.8rem}
+    .form input{padding:.55rem;border:1px solid var(--border-default);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--text-primary)}.form input[readonly]{background:var(--bg-surface-subtle)}
+    .form-actions,.actions{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}.row{display:flex;justify-content:space-between;align-items:center;gap:1rem;border-top:1px solid var(--border-default);padding:.7rem 0}.row p{margin:.2rem 0}
+    button{border:1px solid transparent;border-radius:var(--radius-sm);background:var(--primary);color:var(--text-on-primary);padding:.6rem .85rem;font-weight:600;cursor:pointer}button:hover:not(:disabled){background:var(--primary-hover)}button:disabled{opacity:.55;cursor:wait}
+    button.secondary{border-color:var(--border-default);background:var(--bg-surface);color:var(--text-primary)}button.secondary:hover:not(:disabled){border-color:var(--border-strong);background:var(--bg-surface-subtle)}button.warning{background:var(--accent-orange);color:#fff}button.danger{background:var(--danger);color:#fff}
+    .notice{padding:.7rem;border-radius:var(--radius-sm)}.error{background:var(--danger-soft);color:var(--danger)}.success{background:var(--success-soft);color:var(--success)}
     @media(max-width:700px){.row{align-items:flex-start;flex-direction:column}.actions{width:100%}}
   `],
 })
@@ -87,8 +84,15 @@ export class InsuranceRatesPageComponent implements OnInit {
   name = '';
   rate: number | null = null;
   editing?: InsuranceRate;
+  formOpen = false;
+  confirmationOpen = false;
+  confirmationTitle = '';
+  confirmationMessage = '';
+  private pendingConfirmation: (() => void) | null = null;
 
   ngOnInit(): void { this.load(); }
+
+  openCreate(): void { this.clearNotices(); this.resetForm(); this.formOpen = true; }
 
   load(): void {
     this.loading = true;
@@ -104,6 +108,7 @@ export class InsuranceRatesPageComponent implements OnInit {
     this.type = value.insuranceType;
     this.name = value.displayName;
     this.rate = value.annualPremiumRate;
+    this.formOpen = true;
   }
 
   cancelEdit(): void { this.resetForm(); }
@@ -127,8 +132,7 @@ export class InsuranceRatesPageComponent implements OnInit {
 
   setActive(value: InsuranceRate, active: boolean): void {
     const action = active ? 'réactiver' : 'désactiver';
-    if (!window.confirm(`Confirmer : ${action} le taux « ${value.displayName} » ? Cette opération sera historisée.`)) return;
-    this.changeActive(value, active);
+    this.askConfirmation('Confirmer le changement', `Confirmer : ${action} le taux « ${value.displayName} » ? Cette opération sera historisée.`, () => this.changeActive(value, active));
   }
 
   private changeActive(value: InsuranceRate, active: boolean, afterBlockedDelete = false): void {
@@ -151,15 +155,18 @@ export class InsuranceRatesPageComponent implements OnInit {
   }
 
   remove(value: InsuranceRate): void {
-    if (!window.confirm(`Supprimer définitivement le taux « ${value.displayName} » s’il n’a jamais été utilisé dans une assurance ? Son historique de configuration sera conservé.`)) return;
+    this.askConfirmation('Supprimer le taux', `Supprimer définitivement le taux « ${value.displayName} » s’il n’a jamais été utilisé dans une assurance ? Son historique de configuration sera conservé.`, () => this.removeConfirmed(value));
+  }
+
+  private removeConfirmed(value: InsuranceRate): void {
     this.saving = true;
     this.clearNotices();
     this.api.deleteInsuranceRate(value.insuranceType, value.version).subscribe({
       next: result => {
         this.saving = false;
         if (result.deleted) { this.message = result.message; this.load(); return; }
-        if (result.deactivationSuggested && window.confirm(`${result.message}\n\nDésactiver le taux à la place ?`)) {
-          this.changeActive(value, false, true);
+        if (result.deactivationSuggested) {
+          this.askConfirmation('Désactiver le taux', `${result.message} Désactiver le taux à la place ?`, () => this.changeActive(value, false, true));
           return;
         }
         this.message = 'Aucune modification effectuée.';
@@ -168,7 +175,10 @@ export class InsuranceRatesPageComponent implements OnInit {
     });
   }
 
-  private resetForm(): void { this.editing = undefined; this.type = ''; this.name = ''; this.rate = null; }
+  private resetForm(): void { this.formOpen = false; this.editing = undefined; this.type = ''; this.name = ''; this.rate = null; }
+  private askConfirmation(title: string, message: string, action: () => void): void { this.confirmationTitle = title; this.confirmationMessage = message; this.pendingConfirmation = action; this.confirmationOpen = true; }
+  confirmAction(): void { const action = this.pendingConfirmation; this.cancelConfirmation(); action?.(); }
+  cancelConfirmation(): void { this.confirmationOpen = false; this.pendingConfirmation = null; }
   private clearNotices(): void { this.error = ''; this.message = ''; }
   private fail(error: unknown): void {
     this.error = error instanceof HttpErrorResponse && typeof error.error?.message === 'string'

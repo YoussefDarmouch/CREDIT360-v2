@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideZoneChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { API_BASE_URL } from '../../app.config';
 import { SimulationPageComponent } from './simulation-page.component';
@@ -18,7 +19,7 @@ describe('SimulationPageComponent', () => {
     Object.defineProperty(auth, 'user', { configurable: true, get: () => ({ role: 'conseiller' }) });
     await TestBed.configureTestingModule({
       imports: [SimulationPageComponent],
-      providers: [provideZoneChangeDetection({ eventCoalescing: true }), provideHttpClient(), provideHttpClientTesting(),
+      providers: [provideZoneChangeDetection({ eventCoalescing: true }), provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
         { provide: API_BASE_URL, useValue: base }, { provide: AuthService, useValue: auth }],
     }).compileComponents();
     fixture = TestBed.createComponent(SimulationPageComponent);
@@ -27,11 +28,13 @@ describe('SimulationPageComponent', () => {
 
   afterEach(() => http.verify());
 
-  it('loads real catalogue and client API data, submits once, and renders persisted results and history', async () => {
+  it('loads list and form data, submits once, then links the persisted simulation to its separate detail page', async () => {
     fixture.detectChanges();
     http.expectOne(`${base}/types-credits`).flush([product]);
     http.expectOne(`${base}/clients?page=0&size=100`).flush({ content: [{ id: 41, firstName: 'Samira', lastName: 'El Amrani', nationalId: 'CIN123' }], totalElements: 1, totalPages: 1, number: 0, size: 100 });
     http.expectOne(`${base}/simulations?page=0&size=20`).flush(emptyPage);
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('.simulation-actions button') as HTMLButtonElement).click();
     fixture.detectChanges();
 
     const root = fixture.nativeElement as HTMLElement;
@@ -57,10 +60,9 @@ describe('SimulationPageComponent', () => {
     fixture.detectChanges();
 
     expect(root.textContent).toContain('La simulation a été calculée et enregistrée.');
-    expect(root.textContent).toContain(simulation.monthlyPayment + ' MAD');
-    expect(root.textContent).toContain('Éligibilité indicative');
     expect(root.textContent).toContain('Historique des simulations');
-    expect(root.textContent).toContain('35.155500 %');
+    expect(root.querySelector(`a[href="/simulations/${simulation.id}"]`)?.textContent).toContain('Consulter');
+    expect(root.querySelector('.result')).toBeNull();
   });
 
   it('shows field-level bounds and does not post an invalid amount or duration', () => {
@@ -68,6 +70,8 @@ describe('SimulationPageComponent', () => {
     http.expectOne(`${base}/types-credits`).flush([product]);
     http.expectOne(`${base}/clients?page=0&size=100`).flush({ content: [], totalElements: 0, totalPages: 0, number: 0, size: 100 });
     http.expectOne(`${base}/simulations?page=0&size=20`).flush(emptyPage);
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('.simulation-actions button') as HTMLButtonElement).click();
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     fixture.componentInstance.draft = { productCode: 'DEMO_AUTO', clientId: null, principalAmount: 9000,
@@ -88,6 +92,8 @@ describe('SimulationPageComponent', () => {
     http.expectOne(`${base}/clients?page=0&size=100`).flush({ content: [], totalElements: 0, totalPages: 0, number: 0, size: 100 });
     http.expectOne(`${base}/simulations?page=0&size=20`).flush({ message: 'Service unavailable' }, { status: 503, statusText: 'Unavailable' });
     fixture.detectChanges();
+    (fixture.nativeElement.querySelector('.simulation-actions button') as HTMLButtonElement).click();
+    fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     expect(root.textContent).toContain('Aucun produit actif');
     expect(root.textContent).toContain('Service unavailable');
@@ -100,6 +106,8 @@ describe('SimulationPageComponent', () => {
     http.expectOne(`${base}/types-credits`).flush([product]);
     http.expectNone(`${base}/clients?page=0&size=100`);
     http.expectOne(`${base}/simulations?page=0&size=20`).flush(emptyPage);
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('.simulation-actions button') as HTMLButtonElement).click();
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('[name="clientId"]')).toBeNull();

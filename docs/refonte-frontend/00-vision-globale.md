@@ -1,0 +1,4 @@
+# Vision globale
+Audit statique develop: 35 déclarations de route, 27 fichiers composants, 13 contrôleurs/~120 mappings. Indicateurs structurels seulement. Shell ClientLayout/WORKSPACE_NAVIGATION existe; ClientPage, DossiersPage, AnalysisWorkspace, PostDisbursementPage et AdminPage agrègent les responsabilités. Analyste/responsable partagent dashboard.
+Cible: shell persistant, sidebar responsive, breadcrumb/topbar, liste/détail/opération séparés, modals accessibles et wizards complexes. Backend autorité pour permissions effectives, DENY, périmètre, état, habilitation et identité. Aucun mock ou règle inventée.
+Le cahier historique H2/ancienne stack contredit AGENTS et V2 SQL Server; conception fondée sur code/AGENTS/règles/matrice; cahier préservé. Réserves UC-061 sans route, notifications sans destination visible, catégories justificatifs hypothèque/gage à préciser. Bloc 6 exclu.

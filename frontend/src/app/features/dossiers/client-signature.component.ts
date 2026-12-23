@@ -2,15 +2,16 @@ import { Component, OnInit, inject } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CreditLifecycleApiService } from '../../core/services/credit-lifecycle-api.service';
 import { AuthService } from '../../core/auth/auth.service';
+import { ToastComponent } from '../../shared/ui/ui-primitives.component';
 
 @Component({
-  selector: 'c360-client-signature', standalone: true, imports: [RouterLink],
+  selector: 'c360-client-signature', standalone: true, imports: [RouterLink, ToastComponent],
   template: `
     <main class="signature-page"><section class="panel"><a class="brand" routerLink="/login">CRÉDIT 360°</a><p class="eyebrow">SIGNATURE DU CONTRAT</p><h1>Confirmer votre signature</h1>
       <p>Le code reçu par courriel confirme uniquement le contrat associé à ce challenge. Il expire après quelques minutes et ne peut être utilisé qu’une fois.</p>
       @if (!challengeId) { <p class="notice error" role="alert">Lien de signature incomplet. Utilisez le lien ou le challenge remis par votre conseiller.</p> }
       @if (error) { <p class="notice error" role="alert">{{ error }}</p> }
-      @if (success) { <p class="notice success" role="status">{{ success }}</p> }
+      @if (success) { <c360-toast [message]="success" tone="success" (dismiss)="success=''" /> }
       @if (challengeId && !success) { <form (submit)="$event.preventDefault(); confirm()"><label>Code à 6 chiffres<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required [value]="code" (input)="code = $any($event.target).value"></label><button class="primary" type="submit" [disabled]="busy || !csrfReady || code.length !== 6">{{ busy ? 'Vérification…' : 'Confirmer la signature' }}</button></form> }
     </section></main>
   `,

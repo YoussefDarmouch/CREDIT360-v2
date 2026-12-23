@@ -32,6 +32,7 @@ describe('PostDisbursementPageComponent',()=>{
     fixture.detectChanges();
     http.expectOne('http://test/api/v1/recharges').flush([]);
     http.expectOne('http://test/api/v1/recharges/credits').flush([{reference:'CRD-1',applicationReference:'APP-OLD',clientName:'Client A',outstandingPrincipal:500,currency:'MAD'}]);
+    fixture.componentInstance.openOperation('topup');
     fixture.componentInstance.onTopUpCreditChange('CRD-1');
     http.expectOne('http://test/api/v1/recharges/CRD-1/echeances').flush([{installmentNumber:1,dueDate:'2026-12-01',principalRemaining:500,interestRemaining:25}]);
     http.expectOne('http://test/api/v1/recharges/CRD-1/dossiers-eligibles').flush([{reference:'APP-NEW',clientName:'Client A',productLabel:'Automobile démo',requestedAmount:1000,durationMonths:12}]);
@@ -69,6 +70,7 @@ describe('PostDisbursementPageComponent',()=>{
     fixture.detectChanges();
     http.expectOne('http://test/api/v1/recharges').flush([]);
     http.expectOne('http://test/api/v1/recharges/credits').flush([]);
+    fixture.componentInstance.openOperation('topup');
     fixture.componentInstance.simulateTopUp();
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Sélectionnez un crédit existant.');
@@ -82,6 +84,7 @@ describe('PostDisbursementPageComponent',()=>{
     fixture.detectChanges();
     http.expectOne('http://test/api/v1/mainlevees').flush([]);
     http.expectOne('http://test/api/v1/mainlevees/credits').flush([{reference:'CRD-SETTLED',applicationReference:'APP-1',clientName:'Client A'}]);
+    fixture.componentInstance.openOperation('release-request');
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('input[placeholder*="collateralId"]')).toBeNull();
     fixture.componentInstance.onReleaseCreditChange('CRD-SETTLED');
@@ -97,8 +100,9 @@ describe('PostDisbursementPageComponent',()=>{
     http.expectOne('http://test/api/v1/assurances/types').flush([]);
     http.expectOne('http://test/api/v1/assurances').flush([{id:3,reference:'INS-3',applicationReference:'APP-1',creditReference:'CRD-1',insuranceType:'DEMO',insuredCapital:1000,annualPremiumRate:2,monthlyPremium:1.67,status:'PROPOSEE',insurerName:null,subscribedAt:null,effectiveOn:null}]);
     http.expectOne('http://test/api/v1/assurances/INS-3/documents').flush([{fileId:'2d6db70c-3ec3-4f15-a9ec-2c79137d7ef1',originalName:'consentement.pdf',documentType:'CONSENTEMENT_ASSURANCE',uploadedAt:'2026-12-06T00:00:00Z'}]);
+    fixture.componentInstance.openOperation('insurance-consent',fixture.componentInstance.insurances[0]);
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Consentement signé à l’assurance');
+    expect(fixture.nativeElement.textContent).toContain('Document à rattacher');
     expect(fixture.componentInstance.consentSelections['INS-3']).toBe('2d6db70c-3ec3-4f15-a9ec-2c79137d7ef1');
     expect(fixture.nativeElement.querySelector('input[placeholder*="UUID"], input[placeholder*="fileId"]')).toBeNull();
   });
@@ -112,6 +116,7 @@ describe('PostDisbursementPageComponent',()=>{
     const insurance={id:9,reference:'INS-9',applicationReference:'APP-9',creditReference:'CRD-9',insuranceType:'DEMO',insuredCapital:50000,annualPremiumRate:2,monthlyPremium:83.33,status:'PROPOSEE',insurerName:null,subscribedAt:null,effectiveOn:null};
     http.expectOne('http://test/api/v1/assurances').flush([insurance]);
     http.expectOne('http://test/api/v1/assurances/INS-9/documents').flush([]);
+    fixture.componentInstance.openOperation('insurance-consent',insurance);
     const file=new File(['%PDF-1.7 signed consent'], 'consentement-assurance.pdf', {type:'application/pdf'});
     const input={files:[file],value:'C:\\fakepath\\consentement-assurance.pdf'} as unknown as HTMLInputElement;
     fixture.componentInstance.uploadConsent(insurance,{target:input} as unknown as Event);

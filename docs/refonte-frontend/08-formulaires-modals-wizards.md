@@ -1,0 +1,4 @@
+# Formulaires
+Une opération par formulaire; validation front/serveur, erreurs FR, état busy, double-submit bloqué, données conservées en erreur, toast + refresh ciblé. Modal focus/Escape/dirty close. 409 propose recharger.
+Dialogs: client create/edit; garantie proposition/pièce/évaluation/constitution; analyse; complément; décision distincte; paiement/recouvrement; opérations distinctes mainlevée/assurance/admin. Décision garde garanties évaluées et montant dans même transaction, sans ID décision.
+Wizards: dossier client→simulation→garantie facultative→résumé; recharge choix API→simulation→demande→décision→exécution; mise en place checklist réelle. Pas de JSON/ID technique. Dates/MAD FR selon précision DTO; upload privé contrôlé par serveur.

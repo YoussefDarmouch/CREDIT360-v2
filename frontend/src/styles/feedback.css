@@ -1,0 +1,12 @@
+.notice, .alert, [role=alert] {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-subtle);
+  color: var(--text-primary);
+}
+.notice.error, .alert.error { border-color: var(--danger-border); background: var(--danger-soft); color: var(--danger); }
+.notice.success, .alert.success { border-color: var(--success-border); background: var(--success-soft); color: var(--success); }
+.notice.warning, .alert.warning { border-color: var(--warning-border); background: var(--warning-soft); color: var(--warning); }
+.empty, .state, [role=status] { color: var(--text-secondary); }
+c360-toast { position: fixed; z-index: 2000; top: 1rem; right: 1rem; max-width: min(28rem, calc(100vw - 2rem)); }

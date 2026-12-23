@@ -1,0 +1,5 @@
+# Pages détail
+Dossier: référence/client/produit/montant/statut/complétude, prochaine action API, stepper réel, onglets résumé/informations/pièces/garanties/analyse/décision/contrat/mise en place/historique selon droits; mutations en dialog.
+Crédit: capital/statut/prochaine échéance; onglets paiements/garanties/assurance/impayés/recharge/mainlevée/historique.
+Client: identité et associations API, édition séparée. Simulation: paramètres/version/résultat; route détail seulement si GET existe. Assurance/recharge/mainlevée: détail à créer seulement si API fournit GET et DTO suffisant; distinguer certificat et radiation. Admin: utilisateur/restrictions, référentiel/version, habilitation/historique, audit lecture seule.
+Wireframe dossier: retour contexte, header/statut/actions, stepper, tabs, données/pièces/historique.

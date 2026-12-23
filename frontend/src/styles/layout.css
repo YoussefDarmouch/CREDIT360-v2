@@ -1,0 +1,17 @@
+/* Shared semantic page structure; role affects navigation data only. */
+.workspace-main { min-width: 0; }
+.workspace-content { min-width: 0; }
+.breadcrumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; color: var(--ds-text-secondary); font-size: .78rem; }
+.breadcrumbs a { color: var(--ds-blue); text-decoration: none; }
+.breadcrumbs [aria-current=page] { color: var(--ds-text); }
+.page-header, .heading, .page-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .75rem 1.25rem; margin: 0 0 1rem; }
+.page-header h1, .heading h1, .page-heading h1 { margin: .15rem 0 .25rem; color: var(--ds-navy); font-size: clamp(1.25rem, 1.65vw, 1.5rem); line-height: 1.25; }
+.page-header p, .heading p, .page-heading p { margin: 0; color: var(--ds-text-secondary); }
+.workspace-content .page-heading { align-items: center; margin-bottom: 1rem; }
+.workspace-content .page-heading h1 { font-size: clamp(1.25rem, 1.65vw, 1.5rem); }
+.page-actions, .actions, .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.panel { min-width: 0; padding: 1rem; border: 1px solid var(--ds-border); border-radius: var(--ds-radius-md); background: var(--ds-surface); box-shadow: var(--ds-shadow-sm); transition: box-shadow .2s ease,border-color .2s ease; }
+.workspace-content .panel:hover { border-color: #D5DFEA; box-shadow: var(--ds-shadow-md); }
+.admin-content .panel { background: var(--ds-surface); border-color: var(--ds-border); border-radius: var(--ds-radius-md); box-shadow: var(--ds-shadow-sm); }
+.workspace-content .panel { padding: clamp(.875rem, 1.5vw, 1.25rem); border-color: var(--ds-border); border-radius: var(--ds-radius-md); background: var(--ds-surface); box-shadow: var(--ds-shadow-sm); }
+.workspace-content .panel h1, .workspace-content .panel h2, .workspace-content .panel h3 { color: var(--ds-navy); }

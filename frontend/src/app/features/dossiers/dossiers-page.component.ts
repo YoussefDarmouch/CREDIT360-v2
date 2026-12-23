@@ -8,30 +8,38 @@ import { AuthService } from '../../core/auth/auth.service';
 import { DossierApiService, DossierDetail, DossierPage, DossierSummary } from '../../core/services/dossier-api.service';
 import { DossierContractSignaturesComponent } from './dossier-contract-signatures.component';
 import { DossierDetailSection, DossierDetailSectionsComponent } from './dossier-detail-sections.component';
+import { ModalFormComponent } from '../../shared/ui/ui-dialog.component';
+import { ConfirmDialogComponent } from '../../shared/ui/ui-dialog.component';
+import { ToastComponent } from '../../shared/ui/ui-primitives.component';
+import { FilterBarComponent } from '../../shared/ui/ui-data.component';
 
 @Component({
   selector: 'c360-dossiers-page',
   standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe, DecimalPipe, DossierContractSignaturesComponent, DossierDetailSectionsComponent],
+  imports: [FormsModule, RouterLink, DatePipe, DecimalPipe, DossierContractSignaturesComponent, DossierDetailSectionsComponent, ModalFormComponent, ConfirmDialogComponent, ToastComponent, FilterBarComponent],
   template: `
     @if (reference) {
       <section class="heading"><div><p class="eyebrow">DOSSIER {{ reference }}</p><h1>{{ detail?.client?.firstName }} {{ detail?.client?.lastName }}</h1><p>{{ detail?.productLabel }} · {{ detail ? statusLabel(detail.status) : '' }}</p></div><div class="actions">@if(auth.hasPermission('UC-077')){<a class="secondary" [routerLink]="['/dossiers',reference,'garanties']">Garanties</a>}<a class="secondary" [routerLink]="backPath">Retour</a></div></section>
       @if (loading) { <p class="state" role="status">Chargement du dossier…</p> }
       @if (error) { <div class="notice error" role="alert">{{ error }} <button type="button" (click)="loadDetail()">Réessayer</button></div> }
-      @if (success) { <div class="notice success" role="status">{{ success }}</div> }
+      @if (success) { <c360-toast [message]="success" tone="success" (dismiss)="success=''" /> }
+      <c360-confirm-dialog [open]="documentRemovalOpen" title="Retirer la pièce ?" message="La pièce sera retirée du dossier. Continuer ?" [busy]="saving" (cancel)="documentRemovalOpen=false; pendingDocumentId=null" (confirm)="confirmRemoveDocument()" />
       @if (detail) {
-        <c360-dossier-detail-sections [sections]="sections" />
+        <c360-dossier-detail-sections [sections]="sections" [activeId]="activeDetailSection" (activeIdChange)="activeDetailSection=$event" />
+        @if (activeDetailSection === 'dossier-information') {
         <section class="panel summary" id="dossier-information"><div><span>Client</span><strong>{{ detail.client.firstName }} {{ detail.client.lastName }}</strong><small>{{ detail.client.nationalId }}</small></div><div><span>Produit</span><strong>{{ detail.productLabel }}</strong><small>{{ detail.annualRate }} % annuel · version {{ detail.productVersion }}</small></div><div><span>Montant demandé</span><strong>{{ detail.requestedAmount }} MAD</strong><small>{{ detail.durationMonths }} mois</small></div><div><span>Complétude</span><strong [class.good]="detail.complete">{{ detail.complete ? 'Complet' : 'À compléter' }}</strong><small>{{ detail.missingRequiredRequirementIds.length }} pièce(s) obligatoire(s) manquante(s)</small></div></section>
+        }
 
         @if (canEdit && editing) {
-          <section class="panel"><h2>Modifier le brouillon</h2><form (ngSubmit)="save()" class="form-grid">
+          <c360-modal-form [open]="editing" title="Modifier le brouillon" eyebrow="Dossier" [busy]="saving" (dismiss)="editing=false"><form modal-body (ngSubmit)="save()" class="form-grid">
             <label>Montant demandé (MAD)<input name="amount" type="number" [min]="detail.minAmount" [max]="detail.maxAmount" step="0.01" [(ngModel)]="draft.requestedAmount" required><small>Limites figées : {{ detail.minAmount }} – {{ detail.maxAmount }} MAD</small></label>
             <label>Durée (mois)<input name="duration" type="number" [min]="detail.minDurationMonths" [max]="detail.maxDurationMonths" step="1" [(ngModel)]="draft.durationMonths" required></label>
             <label>Revenu mensuel net (MAD)<input name="income" type="number" min="0.01" step="0.01" [(ngModel)]="draft.monthlyIncome" required></label>
             <label>Charges mensuelles (MAD)<input name="charges" type="number" min="0" step="0.01" [(ngModel)]="draft.monthlyCharges" required></label>
             <div class="actions"><button class="secondary" type="button" (click)="editing=false">Annuler</button><button class="primary" type="submit" [disabled]="saving">Enregistrer</button></div>
-          </form></section>
+          </form></c360-modal-form>
         }
+        @if (activeDetailSection === 'dossier-documents') {
         <section class="panel" id="dossier-documents"><div class="section-head"><div><p class="eyebrow">PIÈCES JUSTIFICATIVES</p><h2>Checklist documentaire</h2></div>@if (canEdit && !editing) { <button class="secondary" type="button" (click)="beginEdit()">Modifier le brouillon</button> }</div>
           @for (requirement of detail.requirements; track requirement.id) {
             <article class="requirement"><div class="requirement-head"><div><strong>{{ requirement.label }}</strong><span class="badge" [class.good]="requirement.complete">{{ requirement.required ? 'Obligatoire' : 'Facultative' }} · {{ requirement.complete ? 'Reçue' : 'À fournir' }}</span></div>
@@ -43,21 +51,22 @@ import { DossierDetailSection, DossierDetailSectionsComponent } from './dossier-
           @if (detail.requirements.length === 0) { <p class="empty">Aucune exigence documentaire n’est configurée pour le produit au moment de la création.</p> }
           <div class="actions">@if (canSubmit) { <button class="primary" type="button" (click)="submit()" [disabled]="saving || !detail.complete">{{ saving ? 'Soumission…' : 'Soumettre à l’analyse' }}</button> }</div>
         </section>
-        @if (detail.status === 'COMPLEMENT_REQUIS' && isCounselor && auth.hasPermission('UC-026')) { <section class="panel"><p class="eyebrow">COMPLÉMENTS</p><h2>Répondre aux demandes de l'analyste</h2>@for (item of detail.complements; track item.id) { <article class="requirement"><strong>{{ item.reason }}</strong>@if (item.requirementIds.length) { <p>Pièces concernées : {{ requirementLabels(item.requirementIds) }}</p> }@if (item.status === 'EN_ATTENTE') { <label>Votre réponse<textarea [name]="'response-'+item.id" [(ngModel)]="complementResponses[item.id]" maxlength="2000" rows="3"></textarea></label><button class="primary" type="button" [disabled]="saving || !(complementResponses[item.id] || '').trim()" (click)="respond(item.id)">Envoyer la réponse</button> } @else { <p>{{ item.responseText }} · {{ statusLabel(item.status) }}</p> }</article> }</section> }
-        <c360-dossier-contract-signatures [reference]="reference" [status]="detail.status" (statusChanged)="onStatusChange($event)" (refreshRequested)="loadDetail()" />
-        @if (auth.hasPermission('UC-023') && detail.analyses.length) {
+        @if (detail.status === 'COMPLEMENT_REQUIS' && isCounselor && auth.hasPermission('UC-026')) { <section class="panel"><p class="eyebrow">COMPLÉMENTS</p><h2>Répondre aux demandes de l'analyste</h2>@for (item of detail.complements; track item.id) { <article class="requirement"><strong>{{ item.reason }}</strong>@if (item.requirementIds.length) { <p>Pièces concernées : {{ requirementLabels(item.requirementIds) }}</p> }@if (item.status === 'EN_ATTENTE') { <button class="primary" type="button" [disabled]="saving" (click)="responseOpenId=item.id">Répondre au complément</button>@if(responseOpenId===item.id){<c360-modal-form [open]="true" title="Répondre à la demande" eyebrow="Compléments dossier" [busy]="saving" (dismiss)="responseOpenId=null"><form modal-body [id]="'complement-response-'+item.id" (ngSubmit)="respond(item.id)"><label>Votre réponse<textarea [name]="'response-'+item.id" [(ngModel)]="complementResponses[item.id]" maxlength="2000" rows="4" required></textarea></label></form><div modal-actions><button class="secondary" type="button" [disabled]="saving" (click)="responseOpenId=null">Annuler</button><button class="primary" type="submit" [attr.form]="'complement-response-'+item.id" [disabled]="saving || !(complementResponses[item.id] || '').trim()">Envoyer la réponse</button></div></c360-modal-form>}} @else { <p>{{ item.responseText }} · {{ statusLabel(item.status) }}</p> }</article> }</section> }
+        }
+        @if (activeDetailSection === 'dossier-contract') { <c360-dossier-contract-signatures [reference]="reference" [status]="detail.status" (statusChanged)="onStatusChange($event)" (refreshRequested)="loadDetail()" /> }
+        @if (activeDetailSection === 'dossier-analysis' && auth.hasPermission('UC-023') && detail.analyses.length) {
           <section class="panel" id="dossier-analysis"><p class="eyebrow">ANALYSE</p><h2>Historique d'analyse</h2>@for (item of detail.analyses; track item.id) { <div class="row"><strong>Révision {{ item.revisionNumber }}</strong><span>{{ item.analyzedAt | date:'short' }} · {{ item.completed ? 'Terminée' : 'En cours' }} · {{ item.eligible ? 'Éligible' : 'Non éligible' }}</span></div> }</section>
         }
-        @if (auth.hasPermission('UC-028') && detail.decisions.length) {
+        @if (activeDetailSection === 'dossier-decisions' && auth.hasPermission('UC-028') && detail.decisions.length) {
           <section class="panel" id="dossier-decisions"><p class="eyebrow">DÉCISIONS</p><h2>Historique des décisions</h2>@for (item of detail.decisions; track item.id) { <div class="row"><strong>{{ statusLabel(item.type) }}</strong><span>{{ item.decidedAt | date:'short' }} · {{ item.authorizationSnapshotAmount }} {{ item.currencyCode }}</span></div> }</section>
         }
-        <section class="panel" id="dossier-history"><p class="eyebrow">HISTORIQUE</p><h2>Événements du dossier</h2>@for (item of detail.statusHistory; track $index) { <div class="row"><strong>{{ item.actionCode }}</strong><span>{{ item.newStatus }} · {{ item.occurredAt | date:'short' }}</span></div> } @if (!detail.statusHistory.length) { <p class="empty">Aucun événement d'historique à afficher.</p> }</section>
+        @if (activeDetailSection === 'dossier-history') { <section class="panel" id="dossier-history"><p class="eyebrow">HISTORIQUE</p><h2>Événements du dossier</h2>@for (item of detail.statusHistory; track $index) { <div class="row"><strong>{{ item.actionCode }}</strong><span>{{ item.newStatus }} · {{ item.occurredAt | date:'short' }}</span></div> } @if (!detail.statusHistory.length) { <p class="empty">Aucun événement d'historique à afficher.</p> }</section> }
         <p class="footnote">Les documents sont privés. La version {{ detail.version }} est utilisée pour protéger les modifications concurrentes.</p>
       }
     } @else {
       <section class="heading"><div><p class="eyebrow">ESPACE {{ roleLabel }}</p><h1>{{ listTitle }}</h1><p>{{ listDescription }}</p></div>@if (auth.user?.role === 'conseiller' && auth.hasPermission('UC-011')) { <a class="primary" routerLink="/dossiers/nouveau">Nouveau dossier</a> }</section>
       @if (error) { <div class="notice error" role="alert">{{ error }}</div> }
-      <section class="panel"><form class="filters" (ngSubmit)="search()"><label>Recherche<input name="query" [(ngModel)]="query" placeholder="Référence ou nom du client"></label><label>Statut<select name="status" [(ngModel)]="status"><option value="">Tous les statuts</option>@for (item of statuses; track item) { <option [value]="item" [selected]="status === item">{{ statusLabel(item) }}</option> }</select></label><button class="primary" type="submit">Rechercher</button></form>
+      <section class="panel"><c360-filter-bar searchPlaceholder="R&#233;f&#233;rence ou nom du client" filterLabel="Statut" [options]="statusFilterOptions" [queryValue]="query" [filterValue]="status" (apply)="applyListFilters($event)" />
         @if (loading) { <p class="state" role="status">Chargement des dossiers…</p> }
         @else if (page && page.content.length === 0) { <p class="empty">Aucun dossier ne correspond à votre recherche.</p> }
         @else if (page) { <div class="table-wrap"><table><thead><tr><th>Référence</th><th>Client</th><th>Produit</th><th>Montant</th><th>Durée</th><th>Statut</th><th>Mis à jour</th><th></th></tr></thead><tbody>
@@ -67,7 +76,7 @@ import { DossierDetailSection, DossierDetailSectionsComponent } from './dossier-
     }
   `,
   styles: [`
-    :host{display:block}.heading,.section-head,.requirement-head,.document,.pagination{display:flex;align-items:center;justify-content:space-between;gap:1rem}.heading{margin-bottom:1rem}.heading h1{margin:.3rem 0;color:var(--color-navy)}.heading p:last-child{margin:0;color:var(--color-secondary)}.eyebrow{margin:0;color:var(--color-primary);font-size:.7rem;font-weight:800;letter-spacing:.1em}.panel{margin-bottom:1rem;padding:clamp(1rem,2vw,1.4rem);border:1px solid var(--color-border);border-radius:.85rem;background:var(--color-surface);box-shadow:0 8px 26px #10203f0d}.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.8rem}.summary>div{display:grid;gap:.3rem}.summary span,.summary small{color:var(--color-secondary);font-size:.78rem}.summary strong{color:var(--color-navy)}.good{color:var(--color-success)!important}.section-head{margin-bottom:.8rem}.section-head h2,.panel h2{margin:.2rem 0;color:var(--color-navy);font-size:1.15rem}.filters,.form-grid{display:flex;align-items:end;gap:.8rem;flex-wrap:wrap}.filters label,.form-grid label{display:grid;gap:.35rem;min-width:min(100%,14rem);color:var(--color-secondary);font-size:.82rem}.filters input,.filters select,.form-grid input{min-height:2.55rem;padding:.45rem .65rem;border:1px solid var(--color-border);border-radius:.45rem;background:white;color:var(--color-text);font:inherit}.primary,.secondary{min-height:2.45rem;padding:.55rem .85rem;border:1px solid var(--color-border);border-radius:.48rem;background:white;color:var(--color-text);font:inherit;font-weight:700;cursor:pointer;text-decoration:none}.primary{border-color:var(--color-primary);background:var(--color-primary);color:white}.primary:disabled,.secondary:disabled{opacity:.5;cursor:not-allowed}.table-wrap{overflow:auto;margin-top:1rem}table{width:100%;border-collapse:collapse;text-align:left;font-size:.8rem}th,td{padding:.68rem .5rem;border-bottom:1px solid var(--color-border);white-space:nowrap}th{background:#f8fafc;color:var(--color-secondary);font-size:.67rem;text-transform:uppercase}td a,.text-button{color:var(--color-primary);font-weight:700}.badge{display:inline-flex;margin-top:.3rem;padding:.25rem .5rem;border-radius:99px;background:var(--color-warning-light);color:#8a5700;font-size:.68rem}.badge.good{background:var(--color-success-light)}.requirement{padding:.9rem 0;border-top:1px solid var(--color-border)}.requirement-head>div{display:grid;gap:.2rem}.upload{position:relative;overflow:hidden;display:inline-flex;padding:.45rem .7rem;border:1px solid var(--color-border);border-radius:.45rem;color:var(--color-primary);font-size:.78rem;font-weight:700;cursor:pointer}.upload input{position:absolute;inset:0;opacity:0;cursor:pointer}.document{padding:.5rem 0;font-size:.8rem}.document small{color:var(--color-muted)}.document>div{display:flex;gap:.7rem}.text-button{padding:0;border:0;background:none;cursor:pointer}.danger{color:var(--color-danger)}.actions{display:flex;justify-content:flex-end;gap:.5rem;margin-top:1rem}.footnote,.state,.empty{color:var(--color-muted);font-size:.78rem}.state,.empty{text-align:center;padding:1rem}.notice{margin-bottom:1rem;padding:.75rem;border-radius:.5rem}.notice.error{background:var(--color-danger-light);color:var(--color-danger)}.notice.success{background:var(--color-success-light);color:var(--color-success)}.pagination{justify-content:flex-end;margin-top:.8rem;color:var(--color-secondary);font-size:.78rem}@media(max-width:650px){.heading,.section-head,.requirement-head{align-items:flex-start;flex-direction:column}.filters>*{width:100%}.pagination{flex-wrap:wrap}}
+    :host{display:block}.heading,.section-head,.requirement-head,.document,.pagination{display:flex;align-items:center;justify-content:space-between;gap:1rem}.heading{margin-bottom:1rem}.heading h1{margin:.3rem 0;color:var(--text-primary)}.heading p:last-child{margin:0;color:var(--text-secondary)}.eyebrow{margin:0;color:var(--primary-text);font-size:.7rem;font-weight:700;letter-spacing:.1em}.panel{margin-bottom:1rem;padding:clamp(1rem,2vw,1.4rem);border:1px solid var(--border-default);border-radius:var(--radius-lg);background:var(--bg-surface);box-shadow:var(--shadow-sm)}.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.8rem}.summary>div{display:grid;gap:.3rem}.summary span,.summary small{color:var(--text-secondary);font-size:.78rem}.summary strong{color:var(--text-primary)}.good{color:var(--success)!important}.section-head{margin-bottom:.8rem}.section-head h2,.panel h2{margin:.2rem 0;color:var(--text-primary);font-size:1.15rem}.filters,.form-grid{display:flex;align-items:end;gap:.8rem;flex-wrap:wrap}.filters label,.form-grid label{display:grid;gap:.35rem;min-width:min(100%,14rem);color:var(--text-secondary);font-size:.82rem}.filters input,.filters select,.form-grid input{min-height:2.55rem;padding:.45rem .65rem;border:1px solid var(--border-default);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--text-primary);font:inherit}.primary,.secondary{min-height:2.45rem;padding:.55rem .85rem;border:1px solid var(--border-default);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--text-primary);font:inherit;font-weight:600;cursor:pointer;text-decoration:none}.secondary:hover:not(:disabled){border-color:var(--border-strong);background:var(--bg-surface-subtle)}.primary{border-color:var(--primary);background:var(--primary);color:var(--text-on-primary)}.primary:hover:not(:disabled){background:var(--primary-hover)}.primary:disabled,.secondary:disabled{opacity:.5;cursor:not-allowed}.table-wrap{overflow:auto;margin-top:1rem}table{width:100%;border-collapse:collapse;text-align:left;font-size:.8rem}th,td{padding:.68rem .5rem;border-bottom:1px solid var(--border-default);white-space:nowrap}th{background:var(--bg-surface-subtle);color:var(--text-secondary);font-size:.67rem;text-transform:uppercase}td a,.text-button{color:var(--primary-text);font-weight:600}.badge{display:inline-flex;margin-top:.3rem;padding:.25rem .55rem;border-radius:999px;background:var(--warning-soft);color:var(--warning);font-size:.68rem}.badge.good{background:var(--success-soft);color:var(--success)}.requirement{padding:.9rem 0;border-top:1px solid var(--border-default)}.requirement-head>div{display:grid;gap:.2rem}.upload{position:relative;overflow:hidden;display:inline-flex;padding:.45rem .7rem;border:1px solid var(--border-default);border-radius:var(--radius-sm);color:var(--primary-text);font-size:.78rem;font-weight:600;cursor:pointer}.upload input{position:absolute;inset:0;opacity:0;cursor:pointer}.document{padding:.5rem 0;font-size:.8rem}.document small{color:var(--text-muted)}.document>div{display:flex;gap:.7rem}.text-button{padding:0;border:0;background:none;cursor:pointer}.danger{color:var(--danger)}.actions{display:flex;justify-content:flex-end;gap:.5rem;margin-top:1rem}.footnote,.state,.empty{color:var(--text-muted);font-size:.78rem}.state,.empty{text-align:center;padding:1rem}.notice{margin-bottom:1rem;padding:.75rem;border-radius:var(--radius-sm)}.notice.error{background:var(--danger-soft);color:var(--danger)}.notice.success{background:var(--success-soft);color:var(--success)}.pagination{justify-content:flex-end;margin-top:.8rem;color:var(--text-secondary);font-size:.78rem}@media(max-width:650px){.heading,.section-head,.requirement-head{align-items:flex-start;flex-direction:column}.filters>*{width:100%}.pagination{flex-wrap:wrap}}
   `],
 })
 export class DossiersPageComponent implements OnInit, OnDestroy {
@@ -75,6 +84,7 @@ export class DossiersPageComponent implements OnInit, OnDestroy {
   private readonly api = inject(DossierApiService);
   private readonly route = inject(ActivatedRoute);
   private routeSub?: Subscription;
+  private listSub?: Subscription;
   reference = '';
   page: DossierPage<DossierSummary> | null = null;
   detail: DossierDetail | null = null;
@@ -86,9 +96,14 @@ export class DossiersPageComponent implements OnInit, OnDestroy {
   query = '';
   status = '';
   readonly statuses = ['A_COMPLETER','EN_ANALYSE','EN_COURS','COMPLEMENT_REQUIS','ACCEPTE','REFUSE','SIGNE','MIS_EN_PLACE','SOLDE','ANNULE'];
+  readonly statusFilterOptions = this.statuses.map(value => ({ value, label: value.replaceAll('_', ' ').toLocaleLowerCase('fr-FR') }));
   draft = { requestedAmount: 0, durationMonths: 1, monthlyIncome: 0, monthlyCharges: 0 };
   private currentPage = 0;
   complementResponses: Record<number, string> = {};
+  activeDetailSection = 'dossier-information';
+  responseOpenId: number | null = null;
+  documentRemovalOpen = false;
+  pendingDocumentId: number | null = null;
 
   get canEdit(): boolean { return this.isCounselor && !!this.detail && ['A_COMPLETER','COMPLEMENT_REQUIS'].includes(this.detail.status) && this.auth.hasPermission('UC-014'); }
   get isCounselor(): boolean { return this.auth.user?.role === 'conseiller'; }
@@ -121,20 +136,23 @@ export class DossiersPageComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.routeSub = combineLatest([this.route.paramMap, this.route.queryParamMap]).subscribe(([pathParams, queryParams]) => {
       this.reference = pathParams.get('reference') ?? '';
+      this.activeDetailSection = 'dossier-information';
       const requestedStatus = queryParams.get('status') ?? '';
       if (this.status !== requestedStatus) { this.status = requestedStatus; this.currentPage = 0; }
       this.error = ''; this.success = ''; this.detail = null;
       if (this.reference) this.loadDetail(); else this.search();
     });
   }
-  ngOnDestroy(): void { this.routeSub?.unsubscribe(); }
+  ngOnDestroy(): void { this.routeSub?.unsubscribe(); this.listSub?.unsubscribe(); }
   search(): void {
+    this.listSub?.unsubscribe();
     this.loading = true; this.error = '';
-    this.api.list(this.query, this.status, this.currentPage, 20).subscribe({
+    this.listSub = this.api.list(this.query, this.status, this.currentPage, 20).subscribe({
       next: page => { this.page = page; this.loading = false; },
       error: err => { this.loading = false; this.error = this.message(err, 'La liste des dossiers n’a pas pu être chargée.'); },
     });
   }
+  applyListFilters(filters: { query: string; filter: string }): void { this.query = filters.query; this.status = filters.filter; this.currentPage = 0; this.search(); }
   changePage(page: number): void { this.currentPage = page; this.search(); }
   loadDetail(): void {
     if (!this.reference) return;
@@ -169,7 +187,15 @@ export class DossiersPageComponent implements OnInit, OnDestroy {
     }, error: err => { this.saving = false; this.error = this.message(err, 'La pièce n’a pas pu être ajoutée. Vérifiez son format et sa taille (5 Mio maximum).'); } });
   }
   removeDocument(documentId: number): void {
-    if (!this.detail || !confirm('Retirer cette pièce du dossier ?')) return;
+    if (!this.detail || this.saving) return;
+    this.pendingDocumentId = documentId;
+    this.documentRemovalOpen = true;
+  }
+  confirmRemoveDocument(): void {
+    const documentId = this.pendingDocumentId;
+    if (!this.detail || documentId === null || !this.documentRemovalOpen || this.saving) return;
+    this.documentRemovalOpen = false;
+    this.pendingDocumentId = null;
     this.saving = true; this.error = ''; this.success = '';
     this.api.removeDocument(this.reference, this.detail.version, documentId).subscribe({ next: updated => {
       this.detail = updated; this.saving = false; this.success = 'La pièce a été retirée du dossier.';
@@ -193,7 +219,7 @@ export class DossiersPageComponent implements OnInit, OnDestroy {
     if (!responseText) return;
     this.saving = true; this.error = ''; this.success = '';
     this.api.respondComplement(this.reference, complementId, responseText).subscribe({ next: updated => {
-      this.detail = updated; this.saving = false; this.success = 'La réponse au complément a été transmise.';
+      this.detail = updated; this.saving = false; this.responseOpenId = null; this.success = 'La réponse au complément a été transmise.';
     }, error: err => { this.saving = false; this.error = this.message(err, 'La réponse au complément n’a pas pu être transmise.'); } });
   }
   requirementLabels(ids: number[]): string { return (this.detail?.requirements ?? []).filter(r => ids.includes(r.id)).map(r => r.label).join(', '); }

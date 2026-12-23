@@ -1,0 +1,4 @@
+# Composants Angular
+Réutiliser après vérification: ClientLayout, WORKSPACE_NAVIGATION, WorkflowNotifications, DossierDetailSections, DossierContractSignatures, services/domaines, AuthService/guards/interceptor.
+Candidats: AppShell, Sidebar, Topbar, Breadcrumb, PageHeader, DataTable, FilterBar, Pagination, DetailTabs, StatusBadge, Stepper, Timeline, FileUpload, SearchableSelect, FormDialog, ConfirmDialog, Toast, Alert, Loading/Empty/Error, KpiCard, NotificationCenter. Extraire si partagé, éviter générique excessif.
+Routes lazy par domaine; séparer liste/détail/action; presentation sans HTTP. Types stricts, async/takeUntilDestroyed, track stable, pagination backend, abonnements propres, aria/focus. Toute dépendance justifiée au poids et accessibilité.

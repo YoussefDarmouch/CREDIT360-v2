@@ -1,0 +1,3 @@
+# Historiques et statuts
+Timeline immuable: date, acteur/rôle si connus, action française, ancien→nouveau, motif, résultat, document autorisé. Aucun acteur inventé ni modification de base. Codes inconnus affichés en fallback.
+AnalysisWorkspace affiche actionCode/newStatus bruts; GuaranteesPage expose événements garantie. Inventorier valeurs API pour tous domaines avant dictionnaire. Stepper fondé sur transitions confirmées, branches complément/refus/garantie facultative; prochaine action API ou mapping vérifié. Tests: ordre, timezone, valeurs absentes, code inconnu, scope.

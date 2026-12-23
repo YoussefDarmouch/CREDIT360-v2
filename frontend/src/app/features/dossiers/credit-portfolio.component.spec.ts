@@ -29,13 +29,15 @@ describe('CreditPortfolioComponent', () => {
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
     expect(element.textContent).toContain('CRD-TEST');
-    expect(element.textContent).toContain('5.500000 %');
+    expect(element.textContent).toContain('Voir les détails');
     expect(element.textContent).toContain('150,000.00 MAD');
 
     fixture.componentInstance.loadSchedule(fixture.componentInstance.credits[0]);
     http.expectOne(`${base}/credits/CRD-TEST/echeances`).flush([{ number: 1, dueDate: '2026-02-01', principalDue: '2177.67', interestDue: '687.50', status: 'A_PAYER' }]);
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('A_PAYER');
+    expect((fixture.nativeElement as HTMLElement).querySelector('c360-modal-form.credit-details-dialog dialog[open]')).not.toBeNull();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('5.5 %');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('À payer');
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('687.50 MAD');
   });
 
@@ -62,7 +64,7 @@ describe('CreditPortfolioComponent', () => {
     http.expectOne(`${base}/credits/CRD-PAY/echeances`).flush([{ number: 1, dueDate: '2026-02-01', principalDue: '1000.00', interestDue: '10.00', status: 'PAYEE' }]);
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Paiement simulé enregistré.');
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('PAYEE');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Payée');
   });
 
   it('reuses the generated payment reference when retrying the same payload', () => {

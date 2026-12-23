@@ -85,6 +85,38 @@ describe('application routing', () => {
     }
   });
 
+  it('provides contextual breadcrumbs and accessible compact and mobile navigation controls', async () => {
+    authenticated = true;
+    currentUser = { ...user('conseiller'), permissions: ['UC-060', 'UC-008'] };
+    const http = TestBed.inject(HttpTestingController);
+    await harness.navigateByUrl('/home/conseiller');
+    http.expectOne('http://localhost:8080/api/v1/dashboard').flush({ accessibleClients: 0, totalApplications: 0, applicationsByStatus: {}, recentlyUpdated: [] });
+    harness.detectChanges();
+
+    const page = harness.routeNativeElement!;
+    expect(page.querySelector('.breadcrumbs')?.textContent).toContain('Pilotage');
+    const compact = page.querySelector('.sidebar-collapse-toggle') as HTMLButtonElement;
+    expect(compact.closest('.sidebar-brand-row')).not.toBeNull();
+    compact.click(); harness.detectChanges();
+    expect(page.querySelector('.workspace-shell')?.classList.contains('compact')).toBeTrue();
+    expect(compact.getAttribute('aria-expanded')).toBe('false');
+
+    const mobile = page.querySelector('.mobile-menu-toggle') as HTMLButtonElement;
+    mobile.click(); harness.detectChanges();
+    expect(mobile.getAttribute('aria-expanded')).toBe('true');
+    expect(page.querySelector('#workspace-navigation')).not.toBeNull();
+  });
+
+  it('redirects the legacy administrator credit URL to the canonical credit portfolio', async () => {
+    authenticated = true;
+    currentUser = { ...user('administrateur'), permissions: ['UC-038', 'UC-060'] };
+    await harness.navigateByUrl('/admin/credits');
+    expect(TestBed.inject(Router).url).toBe('/credits');
+    TestBed.inject(HttpTestingController).expectOne('http://localhost:8080/api/v1/credits').flush([]);
+    harness.detectChanges();
+    expect(harness.routeNativeElement?.querySelector('c360-credit-portfolio')).not.toBeNull();
+  });
+
   it('keeps one administrator sidebar across administration and simulations routes', async () => {
     authenticated = true;
     currentUser = { ...user('administrateur'), permissions: ['UC-010', 'UC-060', 'UC-062', 'UC-064', 'UC-065', 'UC-066', 'UC-067', 'UC-068', 'UC-069', 'UC-070'] };
@@ -108,6 +140,25 @@ describe('application routing', () => {
     expect(sidebar.querySelector('a.active')?.getAttribute('href')).toBe('/simulations');
     expect(harness.routeNativeElement?.querySelector('.workspace-sidebar')).not.toBeNull();
     expect(harness.routeNativeElement?.querySelector('.admin-sidebar')).toBeNull();
+  });
+
+  it('opens a dedicated simulation detail page under the existing UC-010 route guard', async () => {
+    authenticated = true;
+    currentUser = { ...user('analyste'), permissions: ['UC-010'] };
+    const http = TestBed.inject(HttpTestingController);
+    await harness.navigateByUrl('/simulations/58');
+    http.expectOne({ method: 'GET', url: 'http://localhost:8080/api/v1/simulations/58' }).flush({
+      id: 58, clientId: null, applicationId: null, productCode: 'DEMO_AUTO', productLabel: 'Automobile démo',
+      principalAmount: '100000.00', durationMonths: 36, annualRate: '5.500000', monthlyIncome: '10000.00',
+      monthlyCharges: '500.00', monthlyPayment: '3015.55', totalCost: '108559.80', interestCost: '8559.80',
+      debtRatio: '35.155500', eligible: true, ineligibilityReason: null, createdAt: '2026-12-05T12:00:00Z',
+    });
+    harness.detectChanges();
+
+    expect(harness.routeNativeElement?.querySelector('c360-simulation-detail-page')).not.toBeNull();
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toContain('Automobile démo');
+    expect(harness.routeNativeElement?.querySelector('.breadcrumbs')?.textContent).toContain('Détail de la simulation');
+    expect(harness.routeNativeElement?.querySelector('.workspace-sidebar a.active')?.getAttribute('href')).toBe('/simulations');
   });
 
   it('renders analyst dashboard data and navigates to the permission-gated work queue', async () => {
@@ -166,6 +217,9 @@ describe('application routing', () => {
     await harness.navigateByUrl('/analyses/dossier/APP-77?from=decisions');
     http.expectOne('http://localhost:8080/api/v1/analyses/dossiers/APP-77').flush(dossierDetail('ACCEPTE'));
     harness.detectChanges();
+    const contractTab = Array.from(harness.routeNativeElement!.querySelectorAll('c360-dossier-detail-sections button[role="tab"]')).find(button => button.textContent?.includes('Contrat')) as HTMLButtonElement;
+    contractTab.click();
+    harness.detectChanges();
     http.expectOne('http://localhost:8080/api/v1/dossiers/APP-77/signatures').flush({
       contractDocumentId: 41, contractRevision: 2, contractSha256: 'a'.repeat(64), allSigned: false,
       signers: [{ signerType: 'CLIENT', signed: false, signedAt: null }, { signerType: 'CONSEILLER', signed: true, signedAt: '2026-12-05T10:00:00Z' }, { signerType: 'RESPONSABLE', signed: false, signedAt: null }],
@@ -174,7 +228,7 @@ describe('application routing', () => {
     const page = harness.routeNativeElement!;
     expect(page.querySelector('#dossier-contract')).not.toBeNull();
     expect(page.textContent).toContain('CLIENT : En attente');
-    expect(page.querySelector('c360-dossier-detail-sections a[href="#dossier-contract"]')?.textContent).toContain('Contrat / signatures');
+    expect(page.querySelector('c360-dossier-detail-sections button[role="tab"][aria-selected="true"]')?.textContent).toContain('Contrat / signatures');
     expect((page.querySelector('.heading a') as HTMLAnchorElement).getAttribute('href')).toBe('/analyses/decisions');
   });
 
@@ -187,7 +241,7 @@ describe('application routing', () => {
     harness.detectChanges();
     const page = harness.routeNativeElement!;
     expect(page.querySelector('#dossier-contract')).toBeNull();
-    expect(page.querySelector('c360-dossier-detail-sections a[href="#dossier-contract"]')).toBeNull();
+    expect(Array.from(page.querySelectorAll('c360-dossier-detail-sections button[role="tab"]')).some(button => button.textContent?.includes('Contrat'))).toBeFalse();
     http.expectNone('http://localhost:8080/api/v1/dossiers/APP-78/signatures');
   });
 
@@ -198,18 +252,24 @@ describe('application routing', () => {
     await harness.navigateByUrl('/dossiers/ADV-12');
     http.expectOne('http://localhost:8080/api/v1/dossiers/ADV-12').flush(dossierDetail('ACCEPTE'));
     harness.detectChanges();
+    const contractTab = Array.from(harness.routeNativeElement!.querySelectorAll('c360-dossier-detail-sections button[role="tab"]')).find(button => button.textContent?.includes('Contrat')) as HTMLButtonElement;
+    contractTab.click();
+    harness.detectChanges();
     http.expectOne('http://localhost:8080/api/v1/dossiers/ADV-12/signatures').flush({
       contractDocumentId: 42, contractRevision: 1, contractSha256: 'c'.repeat(64), allSigned: false,
       signers: [{ signerType: 'CLIENT', signed: false, signedAt: null }, { signerType: 'CONSEILLER', signed: false, signedAt: null }, { signerType: 'RESPONSABLE', signed: false, signedAt: null }],
     });
     harness.detectChanges();
     expect(harness.routeNativeElement?.querySelector('#dossier-contract')).not.toBeNull();
-    expect(harness.routeNativeElement?.querySelector('c360-dossier-detail-sections a[href="#dossier-contract"]')?.textContent).toContain('Contrat / signatures');
+    expect(harness.routeNativeElement?.querySelector('c360-dossier-detail-sections button[role="tab"][aria-selected="true"]')?.textContent).toContain('Contrat / signatures');
 
     currentUser = { ...user('analyste'), permissions: ['UC-012', 'UC-013'] };
     await harness.navigateByUrl('/dossiers/ADV-13');
     expect(TestBed.inject(Router).url).toBe('/dossiers/ADV-13');
     http.expectOne('http://localhost:8080/api/v1/dossiers/ADV-13').flush(dossierDetail('ACCEPTE'));
+    harness.detectChanges();
+    const analystContractTab = Array.from(harness.routeNativeElement!.querySelectorAll('c360-dossier-detail-sections button[role="tab"]')).find(button => button.textContent?.includes('Contrat')) as HTMLButtonElement;
+    analystContractTab.click();
     harness.detectChanges();
     http.expectOne('http://localhost:8080/api/v1/dossiers/ADV-13/signatures').flush({
       contractDocumentId: 44, contractRevision: 1, contractSha256: 'e'.repeat(64), allSigned: false,
@@ -225,6 +285,9 @@ describe('application routing', () => {
     const http = TestBed.inject(HttpTestingController);
     await harness.navigateByUrl('/analyses/dossier/APP-79?from=a-traiter');
     http.expectOne('http://localhost:8080/api/v1/analyses/dossiers/APP-79').flush(dossierDetail('ACCEPTE'));
+    harness.detectChanges();
+    const contractTab = Array.from(harness.routeNativeElement!.querySelectorAll('c360-dossier-detail-sections button[role="tab"]')).find(button => button.textContent?.includes('Contrat')) as HTMLButtonElement;
+    contractTab.click();
     harness.detectChanges();
     http.expectOne('http://localhost:8080/api/v1/dossiers/APP-79/signatures').flush({
       contractDocumentId: 43, contractRevision: 1, contractSha256: 'd'.repeat(64), allSigned: false,
@@ -245,7 +308,7 @@ describe('application routing', () => {
     http.expectOne('http://localhost:8080/api/v1/notifications?page=0&size=10')
       .flush({ content: [{ id: 17, applicationId: 4, title: 'Décision à instruire', message: 'Un dossier attend votre niveau.', type: 'DECISION_ESCALATED', read: false, createdAt: '2026-12-05T12:00:00Z', readAt: null }], totalElements: 1, totalPages: 1, number: 0, size: 10 });
     harness.detectChanges();
-    const button = harness.routeNativeElement?.querySelector('button[aria-label="Notifications"]') as HTMLButtonElement;
+    const button = harness.routeNativeElement?.querySelector('c360-workflow-notifications button.trigger') as HTMLButtonElement;
     expect(button.textContent).toContain('1');
     button.click(); harness.detectChanges();
     expect(harness.routeNativeElement?.textContent).toContain('Décision à instruire');
@@ -383,7 +446,7 @@ describe('application routing', () => {
     await harness.fixture.whenStable();
     harness.detectChanges();
     expect(TestBed.inject(Router).url).toBe('/dossiers?status=ACCEPTE');
-    expect((harness.routeNativeElement?.querySelector('select[name="status"]') as HTMLSelectElement).value).toBe('ACCEPTE');
+    expect((harness.routeNativeElement?.querySelector('c360-filter-bar select') as HTMLSelectElement).value).toBe('ACCEPTE');
     const active = harness.routeNativeElement!.querySelectorAll('.workspace-sidebar nav a.active');
     expect(active.length).toBe(1);
     expect(active[0].textContent).toContain('Contrats à suivre');
@@ -414,6 +477,7 @@ describe('application routing', () => {
     harness.detectChanges();
     const page = harness.routeNativeElement!;
     expect(page.textContent).toContain('Simuler une recharge');
+    (Array.from(page.querySelectorAll('button')).find(button => button.textContent?.includes('Ouvrir le simulateur')) as HTMLButtonElement).click(); harness.detectChanges();
     expect(page.textContent).toContain('Calculer le financement net');
     expect(page.textContent).not.toContain('Enregistrer la demande');
   });

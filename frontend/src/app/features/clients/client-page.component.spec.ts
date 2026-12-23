@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideZoneChangeDetection } from '@angular/core';
+import { LOCALE_ID, provideZoneChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { By } from '@angular/platform-browser';
@@ -34,6 +34,7 @@ describe('client management pages', () => {
         provideZoneChangeDetection({ eventCoalescing: true }), provideHttpClient(), provideHttpClientTesting(),
         provideRouter(routes),
         { provide: API_BASE_URL, useValue: 'http://localhost:8080/api/v1' },
+        { provide: LOCALE_ID, useValue: 'fr-FR' },
         { provide: AuthService, useValue: auth },
       ],
     }).compileComponents();
@@ -54,15 +55,18 @@ describe('client management pages', () => {
     expect(clientRoot().textContent).toContain('CIN-123');
     expect(clientRoot().textContent).toContain('Samira El Amrani');
 
-    (clientRoot().querySelector('.text-action') as HTMLButtonElement).click();
+    (clientRoot().querySelector('.icon-action[aria-label^="Consulter"]') as HTMLButtonElement).click();
     await harness.fixture.whenStable();
     harness.detectChanges();
 
     const detail = http.expectOne('http://localhost:8080/api/v1/clients/41');
     detail.flush(client());
     harness.detectChanges();
-    expect(clientRoot().textContent).toContain('Fiche client');
-    expect(clientRoot().textContent).toContain('Casablanca');
+    const dialog = clientRoot().querySelector('dialog[open]');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.textContent).toContain('Samira El Amrani');
+    expect(dialog?.textContent).toContain('Casablanca');
+    expect(dialog?.textContent).toContain('1 janvier 1988');
   });
 
   it('shows loading, empty, and API error states', async () => {
@@ -72,7 +76,7 @@ describe('client management pages', () => {
     harness.detectChanges();
     expect(clientRoot().textContent).toContain('Aucun client à afficher');
 
-    (clientRoot().querySelector('.search button') as HTMLButtonElement).click();
+    (clientRoot().querySelector('c360-filter-bar button.quiet') as HTMLButtonElement).click();
     http.expectOne('http://localhost:8080/api/v1/clients?page=0&size=20').flush({ message: 'forbidden' }, { status: 403, statusText: 'Forbidden' });
     harness.detectChanges();
     expect(clientRoot().textContent).toContain('Vous n’avez pas l’autorisation');
@@ -85,6 +89,9 @@ describe('client management pages', () => {
     (clientRoot().querySelector('.heading .primary') as HTMLButtonElement).click();
     await harness.fixture.whenStable();
     harness.fixture.detectChanges();
+    const dialog = clientRoot().querySelector('dialog');
+    expect(dialog?.getAttribute('data-size')).toBe('lg');
+    expect(dialog?.querySelectorAll('h2').length).toBe(1);
     await fill('nationalId', 'CIN-123');
     await fill('firstName', 'Samira');
     await fill('lastName', 'El Amrani');
@@ -132,7 +139,7 @@ describe('client management pages', () => {
     harness.detectChanges();
     expect(clientRoot().textContent).toContain('Non renseignée');
     expect(clientRoot().textContent).toContain('Non renseigné');
-    (clientRoot().querySelector('.detail > .primary') as HTMLButtonElement).click();
+    (clientRoot().querySelector('.detail-actions .primary') as HTMLButtonElement).click();
     harness.detectChanges();
     expect(clientRoot().querySelector('[name="editBirthDate"]')).not.toBeNull();
   });
@@ -143,7 +150,7 @@ describe('client management pages', () => {
       city: null, country: null, employmentStatus: null };
     http.expectOne('http://localhost:8080/api/v1/clients/41').flush(legacy);
     harness.detectChanges();
-    (clientRoot().querySelector('.detail > .primary') as HTMLButtonElement).click();
+    (clientRoot().querySelector('.detail-actions .primary') as HTMLButtonElement).click();
     await harness.fixture.whenStable();
     harness.detectChanges();
     expect(component().editDraft.phone).toBe(legacy.phone);
@@ -185,7 +192,7 @@ describe('client management pages', () => {
     http.expectOne('http://localhost:8080/api/v1/clients/41').flush({ ...client(), birthDate: null,
       maritalStatus: null, dependentsCount: null, city: null, country: null, employmentStatus: null });
     harness.detectChanges();
-    (clientRoot().querySelector('.detail > .primary') as HTMLButtonElement).click();
+    (clientRoot().querySelector('.detail-actions .primary') as HTMLButtonElement).click();
     component().editDraft = { phone: '0600000000', email: null, address: 'Casablanca', profession: 'Artisane',
       birthDate: '1988-01-01', maritalStatus: 'MARIE', dependentsCount: 1, city: 'Casablanca', country: 'Maroc', employmentStatus: 'COMMERCANT' };
     harness.detectChanges();
@@ -203,7 +210,7 @@ describe('client management pages', () => {
     await harness.navigateByUrl('/clients/41');
     http.expectOne('http://localhost:8080/api/v1/clients/41').flush(client());
     harness.detectChanges();
-    (clientRoot().querySelector('.detail > .primary') as HTMLButtonElement).click();
+    (clientRoot().querySelector('.detail-actions .primary') as HTMLButtonElement).click();
     harness.detectChanges();
     component().editDraft = { phone: '0611111111', email: 'samira@example.test', address: 'Nouvelle adresse',
       profession: 'Commerçante', birthDate: '1988-01-01', maritalStatus: 'MARIE', dependentsCount: 1,
@@ -224,14 +231,14 @@ describe('client management pages', () => {
     await harness.navigateByUrl('/clients/41');
     http.expectOne('http://localhost:8080/api/v1/clients/41').flush(client());
     harness.detectChanges();
-    expect(clientRoot().querySelector('.detail > .primary')).toBeNull();
+    expect(clientRoot().querySelector('.detail-actions .primary')).toBeNull();
   });
 
   it('updates only contact fields with the rowversion precondition and displays a 409 conflict', async () => {
     await harness.navigateByUrl('/clients/41');
     http.expectOne('http://localhost:8080/api/v1/clients/41').flush(client());
     harness.detectChanges();
-    (clientRoot().querySelector('.detail > .primary') as HTMLButtonElement).click();
+    (clientRoot().querySelector('.detail-actions .primary') as HTMLButtonElement).click();
     harness.detectChanges();
     await fill('editPhone', '0611111111');
     component().editDraft = { phone: '0611111111', email: 'samira@example.test', address: 'Casablanca', profession: 'Artisane',
@@ -242,9 +249,9 @@ describe('client management pages', () => {
     expect(update.request.headers.get('If-Match')).toBe('"AQIDBAUGBwg"');
     expect(update.request.body).toEqual({ phone: '0611111111', email: 'samira@example.test', address: 'Casablanca', profession: 'Artisane',
       birthDate: '1988-01-01', maritalStatus: 'MARIE', dependentsCount: 1, city: 'Casablanca', country: 'Maroc', employmentStatus: 'COMMERCANT' });
-    update.flush({ code: 'STALE_CLIENT_VERSION', message: 'La fiche client a changÃ©.' }, { status: 409, statusText: 'Conflict' });
+    update.flush({ code: 'STALE_CLIENT_VERSION', message: 'La fiche client a changé.' }, { status: 409, statusText: 'Conflict' });
     harness.detectChanges();
-    expect(clientRoot().textContent).toContain('La fiche client a changÃ©.');
+    expect(clientRoot().textContent).toContain('La fiche client a changé.');
     expect(clientRoot().textContent).toContain('Samira El Amrani');
   });
 

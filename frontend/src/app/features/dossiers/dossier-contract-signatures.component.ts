@@ -4,19 +4,22 @@ import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, injec
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
+import { ToastComponent } from '../../shared/ui/ui-primitives.component';
+import { ConfirmDialogComponent } from '../../shared/ui/ui-dialog.component';
 import { ContractRecord, CreditLifecycleApiService, OtpChallenge, SignatureStatus } from '../../core/services/credit-lifecycle-api.service';
 
 @Component({
   selector: 'c360-dossier-contract-signatures',
   standalone: true,
-  imports: [DatePipe, FormsModule, RouterLink],
+  imports: [DatePipe, FormsModule, RouterLink, ToastComponent, ConfirmDialogComponent],
   template: `
     @if (available) {
       <section class="panel lifecycle" id="dossier-contract">
         <p class="eyebrow">CONTRAT ET SIGNATURES</p>
         <h2>Contrat de la décision acceptée</h2>
         @if (error) { <div class="notice error" role="alert">{{ error }}</div> }
-        @if (message) { <div class="notice success" role="status">{{ message }}</div> }
+        @if (message) { <c360-toast [message]="message" tone="success" (dismiss)="message=''" /> }
+        <c360-confirm-dialog [open]="revisionConfirmationOpen" title="Créer une nouvelle version ?" message="Une nouvelle version rendra les signatures de la version actuelle non applicables. Continuer ?" [busy]="busy" (cancel)="revisionConfirmationOpen=false" (confirm)="confirmGenerateContract()" />
         @if (status === 'ACCEPTE' && canGenerate) {
           <button class="primary" type="button" [disabled]="busy || loading || !contractAvailabilityVerified" (click)="generateContract()">
             {{ busy ? 'Traitement…' : (existingContract ? 'Générer une nouvelle version du contrat' : 'Générer le contrat PDF') }}
@@ -58,7 +61,7 @@ import { ContractRecord, CreditLifecycleApiService, OtpChallenge, SignatureStatu
     }
   `,
   styles: [`
-    :host{display:block}.panel{padding:1.1rem;border:1px solid var(--color-border);border-radius:.75rem;background:#fff;box-shadow:0 8px 24px #10203f0a}.panel label{display:grid;gap:.35rem;margin:.65rem 0;color:var(--color-secondary);font-size:.82rem}.panel input,.panel select{min-height:2.5rem;padding:.5rem .65rem;border:1px solid var(--color-border);border-radius:.45rem;background:#fff;font:inherit}.eyebrow{color:var(--color-primary);font-size:.65rem;font-weight:800;letter-spacing:.09em}.primary,.secondary{display:inline-flex;align-items:center;min-height:2.4rem;margin:.25rem .45rem .25rem 0;padding:.5rem .8rem;border:1px solid var(--color-border);border-radius:.48rem;background:#fff;color:var(--color-text);font:inherit;font-weight:700;text-decoration:none;cursor:pointer}.primary{border-color:var(--color-primary);background:var(--color-primary);color:#fff}.primary:disabled,.secondary:disabled{opacity:.5;cursor:not-allowed}.notice{padding:.75rem;border-radius:.5rem}.notice.error{background:var(--color-danger-light);color:var(--color-danger)}.notice.success{background:var(--color-success-light);color:var(--color-success)}.state,.empty{padding:.8rem;color:var(--color-muted);text-align:center}.panel code{overflow-wrap:anywhere}
+    :host{display:block}.panel{padding:1.1rem;border:1px solid var(--border-default);border-radius:var(--radius-lg);background:var(--bg-surface);box-shadow:var(--shadow-sm)}.panel label{display:grid;gap:.35rem;margin:.65rem 0;color:var(--text-secondary);font-size:.82rem}.panel input,.panel select{min-height:2.5rem;padding:.5rem .65rem;border:1px solid var(--border-default);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--text-primary);font:inherit}.eyebrow{color:var(--primary-text);font-size:.65rem;font-weight:700;letter-spacing:.09em}.primary,.secondary{display:inline-flex;align-items:center;min-height:2.4rem;margin:.25rem .45rem .25rem 0;padding:.5rem .8rem;border:1px solid var(--border-default);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--text-primary);font:inherit;font-weight:600;text-decoration:none;cursor:pointer}.secondary:hover:not(:disabled){border-color:var(--border-strong);background:var(--bg-surface-subtle)}.primary{border-color:var(--primary);background:var(--primary);color:var(--text-on-primary)}.primary:hover:not(:disabled){background:var(--primary-hover)}.primary:disabled,.secondary:disabled{opacity:.5;cursor:not-allowed}.notice{padding:.75rem;border-radius:var(--radius-sm)}.notice.error{background:var(--danger-soft);color:var(--danger)}.notice.success{background:var(--success-soft);color:var(--success)}.state,.empty{padding:.8rem;color:var(--text-muted);text-align:center}.panel code{overflow-wrap:anywhere}
   `],
 })
 export class DossierContractSignaturesComponent implements OnChanges {
@@ -80,6 +83,7 @@ export class DossierContractSignaturesComponent implements OnChanges {
   loading = false;
   error = '';
   message = '';
+  revisionConfirmationOpen = false;
   private idempotencyKey = crypto.randomUUID();
 
   get available(): boolean {
@@ -104,7 +108,17 @@ export class DossierContractSignaturesComponent implements OnChanges {
 
   generateContract(): void {
     if (this.status !== 'ACCEPTE' || !this.canGenerate || !this.contractAvailabilityVerified) return;
-    if (this.existingContract && !window.confirm('Une nouvelle version rendra les signatures de la version actuelle non applicables. Continuer ?')) return;
+    if (this.existingContract) { this.revisionConfirmationOpen = true; return; }
+    this.createContract();
+  }
+
+  confirmGenerateContract(): void {
+    if (!this.revisionConfirmationOpen || !this.existingContract || this.busy || this.status !== 'ACCEPTE' || !this.canGenerate || !this.contractAvailabilityVerified) return;
+    this.revisionConfirmationOpen = false;
+    this.createContract();
+  }
+
+  private createContract(): void {
     this.busy = true; this.error = ''; this.message = '';
     this.api.contract(this.reference).subscribe({
       next: result => { this.contract = result; this.existingContract = true; this.contractAvailabilityVerified = true; this.signatureStatus = null; this.busy = false; this.message = `Contrat version ${result.revision} généré.`; if (this.auth.hasPermission('UC-036')) this.loadSignatures(); },

@@ -1,0 +1,404 @@
+/* Workspace-wide design system polish. Higher selector specificity keeps the shared
+   design consistent with encapsulated component styles without !important. */
+c360-root .workspace-content .heading.heading,
+c360-root .workspace-content .page-heading.page-heading,
+c360-root .workspace-content .page-header.page-header {
+  position: relative;
+  padding: 0.25rem 0 0.8rem 0.9rem;
+  border-left: 3px solid var(--primary);
+}
+
+c360-root .workspace-content .heading.heading h1,
+c360-root .workspace-content .page-heading.page-heading h1,
+c360-root .workspace-content .page-header.page-header h1 {
+  color: var(--text-primary);
+  font-size: clamp(1.375rem, 2vw, 1.625rem);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+c360-root .workspace-content .heading.heading p:not(.eyebrow),
+c360-root .workspace-content .page-heading.page-heading p:not(.eyebrow),
+c360-root .workspace-content .page-header.page-header p:not(.eyebrow) {
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+c360-root .workspace-content .eyebrow.eyebrow {
+  color: var(--primary-text);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+c360-root .workspace-content .panel.panel {
+  position: relative;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+c360-root .workspace-content .panel.panel:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
+}
+
+c360-root .workspace-content .metrics.metrics article,
+c360-root .workspace-content .metric-grid .metric-card,
+c360-root .workspace-content .stats-grid .stat-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow var(--transition-fast), border-color var(--transition-fast);
+}
+
+c360-root .workspace-content .metrics.metrics article::before,
+c360-root .workspace-content .metric-grid .metric-card::before,
+c360-root .workspace-content .stats-grid .stat-card::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  background: var(--primary);
+  content: "";
+}
+
+c360-root .workspace-content .metrics.metrics article:hover,
+c360-root .workspace-content .metric-grid .metric-card:hover,
+c360-root .workspace-content .stats-grid .stat-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
+}
+
+c360-root .workspace-content .metrics.metrics strong,
+c360-root .workspace-content .metric-card strong,
+c360-root .workspace-content .stat-card strong {
+  color: var(--text-primary);
+  font-size: clamp(1.5rem, 2.4vw, 1.875rem);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+c360-root .workspace-content .panel.panel h2,
+c360-root .workspace-content .panel.panel h3 {
+  color: var(--text-primary);
+  letter-spacing: -0.015em;
+}
+
+c360-root .workspace-content .panel.panel table,
+c360-root .workspace-content .table-wrap.table-wrap table,
+c360-root .workspace-content .table-container.table-container table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+c360-root .workspace-content .panel.panel th,
+c360-root .workspace-content .table-wrap.table-wrap th,
+c360-root .workspace-content .table-container.table-container th {
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-surface-subtle);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+c360-root .workspace-content .panel.panel tbody tr,
+c360-root .workspace-content .table-wrap.table-wrap tbody tr,
+c360-root .workspace-content .table-container.table-container tbody tr {
+  transition: background-color var(--transition-fast);
+}
+
+c360-root .workspace-content .panel.panel tbody tr:hover,
+c360-root .workspace-content .table-wrap.table-wrap tbody tr:hover,
+c360-root .workspace-content .table-container.table-container tbody tr:hover {
+  background: var(--bg-surface-subtle);
+}
+
+c360-root .workspace-content .panel.panel td,
+c360-root .workspace-content .table-wrap.table-wrap td,
+c360-root .workspace-content .table-container.table-container td {
+  color: var(--text-primary);
+}
+
+c360-root .workspace-content .panel.panel input:not([type=checkbox]):not([type=radio]):not([type=file]),
+c360-root .workspace-content .panel.panel select,
+c360-root .workspace-content .panel.panel textarea {
+  border-color: var(--border-default);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast), background-color var(--transition-fast);
+}
+
+c360-root .workspace-content .panel.panel input:focus,
+c360-root .workspace-content .panel.panel select:focus,
+c360-root .workspace-content .panel.panel textarea:focus {
+  border-color: var(--primary);
+  background-color: var(--bg-surface);
+  box-shadow: 0 0 0 3px var(--primary-ring);
+  outline: none;
+}
+
+c360-root .workspace-content .primary.primary,
+c360-root .workspace-content .primary-button.primary-button,
+c360-root .workspace-content button.confirm.confirm {
+  border-color: var(--primary);
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  box-shadow: var(--shadow-sm);
+  color: var(--text-on-primary);
+  font-weight: 600;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast), background-color var(--transition-fast);
+}
+
+c360-root .workspace-content .primary.primary:hover:not(:disabled),
+c360-root .workspace-content .primary-button.primary-button:hover:not(:disabled),
+c360-root .workspace-content button.confirm.confirm:hover:not(:disabled) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+  box-shadow: var(--shadow-md);
+}
+
+c360-root .workspace-content .secondary.secondary,
+c360-root .workspace-content .quiet-button.quiet-button {
+  border-color: var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-weight: 600;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+c360-root .workspace-content .secondary.secondary:hover:not(:disabled),
+c360-root .workspace-content .quiet-button.quiet-button:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--bg-surface-subtle);
+}
+
+c360-root .workspace-content .badge.badge,
+c360-root .workspace-content .status.status,
+c360-root .workspace-content [class*=status-badge] {
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+c360-root .workspace-content .notice.notice,
+c360-root .workspace-content .alert.alert {
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm);
+}
+
+c360-root .workspace-content .subpanel.subpanel,
+c360-root .workspace-content .section-card.section-card {
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-subtle);
+}
+
+c360-root .workspace-content :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+c360-root .workspace-content ::-webkit-scrollbar { width: 10px; height: 10px; }
+c360-root .workspace-content ::-webkit-scrollbar-track { background: transparent; }
+c360-root .workspace-content ::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 999px; background: var(--border-strong); background-clip: padding-box; }
+
+/* Shared standalone UI building blocks */
+c360-root c360-page-header .ui-page-header {
+  padding: 0.3rem 0 0.85rem 1rem;
+  border-left: 3px solid var(--primary);
+}
+
+c360-root c360-page-header .ui-page-header h1 {
+  color: var(--text-primary);
+  font-size: clamp(1.375rem, 2.2vw, 1.75rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+c360-root c360-page-header .ui-page-header .ui-eyebrow {
+  color: var(--primary-text);
+  letter-spacing: 0.1em;
+}
+
+c360-root c360-page-header .ui-page-actions button {
+  min-height: 2.375rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  box-shadow: var(--shadow-sm);
+  color: var(--text-on-primary);
+  font-weight: 600;
+}
+
+c360-root c360-kpi-card .ui-kpi {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+c360-root c360-kpi-card .ui-kpi::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  background: var(--primary);
+  content: "";
+}
+
+c360-root c360-kpi-card .ui-kpi strong {
+  color: var(--text-primary);
+  font-size: 1.75rem;
+  letter-spacing: -0.03em;
+}
+
+c360-root c360-filter-bar .ui-filters {
+  border-color: var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+c360-root c360-filter-bar .ui-filters button[type=submit] {
+  border-color: var(--primary);
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: var(--text-on-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+c360-root c360-data-table .ui-table-wrap {
+  border-color: var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+c360-root c360-data-table .ui-table-wrap th {
+  background: var(--bg-surface-subtle);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+c360-root c360-detail-tabs .ui-tabs button.active { color: var(--primary-text); }
+
+/* Keep analyst list loading states compact and legible */
+c360-analysis-workspace .list-panel { padding: 1rem; }
+c360-analysis-workspace .loading-state {
+  display: flex;
+  min-height: 2rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  padding: 0.55rem;
+}
+c360-analysis-workspace .loading-state::before {
+  width: 0.85rem;
+  height: 0.85rem;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  content: "";
+  animation: c360-loading-spin 0.8s linear infinite;
+}
+c360-credit-portfolio c360-modal-form.credit-details-dialog .ui-dialog {
+  width: min(68.75rem, calc(100vw - 2rem));
+}
+@keyframes c360-loading-spin { to { transform: rotate(360deg); } }
+
+/* Shared, compact row actions keep dense tables readable in every workspace. */
+c360-root .workspace-content .table-actions { display: flex; align-items: center; gap: 0.35rem; }
+c360-root .workspace-content :is(button.table-action, button.text-action, a.text-action) {
+  display: inline-flex;
+  min-height: 2rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  margin: 0 0.2rem 0 0;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--primary-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast), color var(--transition-fast);
+}
+c360-root .workspace-content :is(button.table-action, button.text-action, a.text-action):hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary-text);
+}
+c360-root .workspace-content .table-actions svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
+
+c360-root .workspace-content .data-distribution { margin: 0 0 1rem; }
+c360-root .workspace-content .data-distribution h2 { margin: 0; color: var(--text-primary); font-size: 1rem; }
+c360-root .workspace-content .distribution-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 0.8rem 1.4rem; margin: 0.8rem 0 0; padding: 0; list-style: none; }
+c360-root .workspace-content .distribution-list li { display: grid; min-width: 0; gap: 0.35rem; }
+c360-root .workspace-content .distribution-list li > div { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; color: var(--text-secondary); font-size: 0.78rem; }
+c360-root .workspace-content .distribution-list strong { color: var(--text-primary); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+c360-root .workspace-content .distribution-list progress { width: 100%; height: 0.45rem; overflow: hidden; border: 0; border-radius: 999px; background: var(--bg-surface-subtle); accent-color: var(--primary); }
+c360-root .workspace-content .distribution-list progress::-webkit-progress-bar { border-radius: 999px; background: var(--bg-surface-subtle); }
+c360-root .workspace-content .distribution-list progress::-webkit-progress-value { border-radius: 999px; background: var(--primary); transition: width 0.25s ease; }
+c360-root .workspace-content .distribution-list progress::-moz-progress-bar { border-radius: 999px; background: var(--primary); }
+c360-root .workspace-content .panel c360-filter-bar .ui-filters { margin: 0 0 0.85rem; padding: 0 0 0.85rem; border: 0; border-bottom: 1px solid var(--border-default); border-radius: 0; background: transparent; }
+c360-root c360-modal-form .ui-dialog-body label:has(:required)::before { color: var(--danger); content: "* "; font-weight: 700; }
+
+/* Keep one calm, recognizable frame across all four role workspaces. */
+c360-root .workspace-main .workspace-content { background: var(--bg-canvas); }
+c360-root c360-modal-form .ui-dialog-body :is(.form-actions, .actions) {
+  position: sticky;
+  z-index: 2;
+  bottom: -1.25rem;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin: 1rem -1.25rem -1.25rem;
+  padding: 0.8rem 1.25rem;
+  border-top: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  box-shadow: 0 -8px 16px rgba(0, 0, 0, 0.04);
+}
+@media (max-width: 480px) {
+  c360-root c360-modal-form .ui-dialog-body :is(.form-actions, .actions) {
+    bottom: -0.9rem;
+    margin: 0.85rem -0.9rem -0.9rem;
+    padding: 0.75rem 0.9rem;
+  }
+}
+
+@media (max-width: 720px) {
+  c360-root .workspace-content .heading.heading,
+  c360-root .workspace-content .page-heading.page-heading,
+  c360-root .workspace-content .page-header.page-header { padding-left: 0.75rem; }
+  c360-root .workspace-content .panel.panel { border-radius: var(--radius-md); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  c360-root .workspace-content *, c360-root .workspace-content *::before, c360-root .workspace-content *::after { transition: none; transform: none; }
+  c360-analysis-workspace .loading-state::before { animation: none; }
+}

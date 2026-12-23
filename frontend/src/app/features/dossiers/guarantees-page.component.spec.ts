@@ -45,18 +45,20 @@ describe('GuaranteesPageComponent', () => {
 
   it('requires evaluation evidence before enabling assessment', () => {
     role = 'analyste';
+    fixture.componentInstance.openOperation(fixture.componentInstance.guarantees[0], 'assessment');
     fixture.detectChanges();
-    const assess = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'))
-      .find(button => button.textContent?.includes('Enregistrer'));
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Ajoutez le justificatif EVALUATION');
+    const assess = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('dialog button'))
+      .find(button => button.textContent?.includes('Enregistrer l’évaluation')) as HTMLButtonElement;
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('justificatif d’évaluation');
     expect(assess?.disabled).toBeTrue();
   });
 
   it('shows documentary constitution controls only to a responsible with effective permission', () => {
     role = 'responsable';
     fixture.componentInstance.guarantees[0].required = true;
+    fixture.componentInstance.openOperation(fixture.componentInstance.guarantees[0], 'constitution');
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('option[value="CONSTITUTION"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('dialog input[maxlength="150"]')).not.toBeNull();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Confirmer la constitution documentaire');
   });
 
@@ -67,9 +69,10 @@ describe('GuaranteesPageComponent', () => {
     fixture.componentInstance.decisions = [{ id: 77, type: 'VALIDATION', approvedAmount: '100000.00', decidedByUserId: 22, decidedAt: '2026-12-01T10:00:00Z' }];
     expect(fixture.componentInstance.canRequire).toBeTrue();
     expect(fixture.componentInstance.canAttachExisting).toBeTrue();
+    fixture.componentInstance.openOperation(fixture.componentInstance.guarantees[0], 'requirement');
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Rattacher à la décision sélectionnée');
-    const decisionSelect = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('select'))
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Rattacher à une décision');
+    const decisionSelect = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('dialog select'))
       .find(select => select.textContent?.includes('100000.00 MAD'));
     expect(decisionSelect).not.toBeNull();
     expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('ID de la décision');

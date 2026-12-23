@@ -53,13 +53,19 @@ describe('AnalysisWorkspaceComponent guarantee decision flow', () => {
   });
 
   it('links to guarantees and lets the analyst require an evaluated guarantee within the decision request', () => {
+    const decisionsTab = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('c360-dossier-detail-sections button[role="tab"]')).find(button => button.textContent?.includes('Décisions')) as HTMLButtonElement;
+    decisionsTab.click();
+    fixture.detectChanges();
+    const openDecision = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find(button => button.textContent?.includes('Préparer la validation')) as HTMLButtonElement;
+    openDecision.click();
+    fixture.detectChanges();
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Garanties');
     expect(text).toContain('Garanties exigées par cette décision');
     expect(text).toContain('Bien évalué');
     expect(text).not.toContain('Rôle requis');
 
-    const checkbox = fixture.nativeElement.querySelector('.guarantee-choice input[type="checkbox"]') as HTMLInputElement;
+    const checkbox = fixture.nativeElement.querySelector('dialog .guarantee-choice input[type="checkbox"]') as HTMLInputElement;
     checkbox.click();
     checkbox.dispatchEvent(new Event('change'));
     fixture.detectChanges();

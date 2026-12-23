@@ -1,0 +1,3 @@
+# Design system
+Palette suggérée: #10243C, #1E3A5F, #F26A0A, #F5F7FA, blanc, #172B4D, #64748B, #E2E8F0. Vérifier tokens existants et contraste AA. Centraliser type, spacing 4/8/12/16/24/32/48, rayons et ombres. Boutons homogènes, champs/error, tables lisibles, badges sémantiques, KPI uniquement API, icônes d'une famille sans dépendance inutile.
+Responsive 320-1440, forms mobiles une colonne, table accessible, focus visible, reduced motion. Bundle précédent dépassait budget: établir baseline, lazy-load/chunks/imports; ne pas relever seuil. Mesurer chaque phase.

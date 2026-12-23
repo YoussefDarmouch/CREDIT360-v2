@@ -1,4 +1,34 @@
-# État de développement — CRÉDIT 360° V2
+﻿# État de développement — CRÉDIT 360° V2
+
+## Refonte frontend — Modern Banking Workspace UI-18 (18 décembre 2026)
+
+- Cette passe poursuit les modifications UI-17 présentes dans l'index, l'arbre de travail et les fichiers non suivis; aucun reset, commit ou push n'a été réalisé.
+- Harmonisation transversale du thème CRÉDIT 360° : navy `#0B192C`, orange `#F26A0A`, fond `#F4F6FA`, surfaces claires, ombres discrètes et filtres plus lisibles. Les composants modifiés conservent les API, routes, permissions et règles métier.
+- Le modal partagé propose des tailles 480/640/900/1100 px avec en-tête et pied fixes, corps défilant et actions qui restent visibles. La locale Angular est `fr-FR`. La fiche client regroupe les informations, retire le titre de liste répété et propose des actions compactes accessibles.
+- Les tableaux de répartition des dashboards sont calculés depuis les réponses API existantes; aucune statistique fictive n'a été ajoutée. Les tâches métier restent à valider avec des comptes autorisés.
+- Vérifications observées dans cette passe : suite Angular **99 tests réussis**; build production réussi, bundle initial **353,35 kB**, sous le budget inchangé de 500 kB (UI-17 : **348,69 kB**, soit +4,66 kB). Aucun chunk de démonstration UI n'a été trouvé dans la sortie de production. `git diff --check HEAD` ne rapporte pas d'erreur de whitespace; Git signale seulement la conversion LF/CRLF.
+- Vérification navigateur limitée : le navigateur contrôlé ouvre `http://127.0.0.1:4200/login` et ne contient aucune clé de session. Les écrans authentifiés des rôles CONSEILLER, ANALYSTE, RESPONSABLE et ADMINISTRATEUR ne sont donc pas vérifiés visuellement dans cette passe. La confirmation d'une session locale disponible ne s'est pas reflétée dans le navigateur contrôlé; aucune donnée de connexion ou donnée métier n'a été saisie.
+- Aucun test backend, migration ni accès à la base n'a été exécuté. Verdict **NO-GO pour la validation utilisateur finale** jusqu'à l'inspection des pages authentifiées des quatre rôles.
+
+## Refonte frontend — finalisation UI-17 (15 décembre 2026)
+
+- La refonte existante est poursuivie jusqu'au rapport UI-16; ce point de situation remplace le bilan provisoire du 8 décembre ci-dessous sans retirer son historique. Le thème partagé, le layout pleine largeur et les patrons liste/détail sont présents dans les changements frontend conservés.
+- Finalisés dans cette passe : fiche de simulation séparée de sa liste; formulaires des garanties, observations/analyse, demandes de complément, décisions et opérations post-octroi déplacés dans le composant modal partagé. Les services API, gardes et permissions existants sont conservés.
+- Build de production exécuté : `npm.cmd run build` réussi, bundle initial **348,69 kB**, contre **774,66 kB** au rapport UI-16; réduction de **425,97 kB (55,0 %)**. Le budget existant de 500 kB n'a pas été changé. La route et le composant de démonstration UI ne sont pas inclus dans les routes de production.
+- Suite Angular complète exécutée : `npm.cmd test` — **99 réussis**, Chrome Headless 158.
+- Inspection navigateur exécutée sur `/login` à 1440 px et 390 px; le document mobile ne déborde pas horizontalement et le contenu reste défilable verticalement. L'aperçu isolé des composants a aussi une capture à 1440 px. Les pages métier authentifiées des quatre rôles n'ont pas été visuellement inspectées faute de comptes de test disponibles; les tests Angular de routes/composants ne remplacent pas cette validation.
+- Aucun test backend, migration ou accès à la base n'a été exécuté. Aucune règle métier ni permission n'a été modifiée. Bloc 6 reste hors périmètre.
+- Suite de validation utilisateur encore requise : navigation réelle pour les quatre rôles, tableaux/filtres, permissions et workflows; vérifier les modals, détails, documents et historiques sur des comptes de test autorisés, puis consigner les anomalies visuelles constatées.
+
+## Refonte frontend globale — point historique du 8 décembre 2026
+
+- Le bilan daté du 8 décembre ci-dessous est conservé comme historique; ses affirmations de défauts restants sont remplacées par le point de situation UI-17 ci-dessus.
+
+- Implementation en cours, non livree: tokens et conventions CSS communs; layout workspace pleine largeur apres sidebar; controles communs et cases/radios a 16 px; FilterBar partage sur clients, dossiers et instruction; onglets dossier/instruction qui n'affichent que la section active.
+- Formulaires deja repris: clients, simulations, administration, catalogues, taux d'assurance, brouillon et complement de dossier. Le remboursement utilise maintenant ModalForm et la cloture Credit utilise ConfirmDialog.
+- Tests Angular: `npm.cmd test`: 96 reussis. Build: `npm.cmd run build`: reussi, bundle initial 755,12 kB, depasse le budget configure de 500 kB de 255,12 kB; aucun budget n'a ete augmente. La validation visuelle reste partielle.
+- Captures navigateur de la page de connexion a 1440 px et 390 px (`refonte-frontend/captures/`). La capture mobile montre un contenu rogne horizontalement; ce defaut reste a corriger. Les routes protegees des quatre roles restent non verifiees car aucun compte de test n'est fourni. Des operations inline persistent pour garanties, analyses/decisions et plusieurs modules post-octroi; les styles locaux redondants restent a harmoniser. Aucun screenshot principal n'a ete produit.
+- La matrice exhaustive des routes, roles, changements et anomalies restantes est dans [le rapport d'etat de la refonte](refonte-frontend/15-rapport-etat-2026-12-07.md). Bloc 6 non commence; aucun push ni merge.
 
 ## UC-055 — Consentement d'assurance dédié (7 décembre 2026)
 

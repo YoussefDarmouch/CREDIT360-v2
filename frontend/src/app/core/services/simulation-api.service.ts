@@ -66,6 +66,10 @@ export class SimulationApiService {
     return this.http.get<SimulationPage>(`${this.api}/simulations`, { params: { page, size } });
   }
 
+  get(simulationId: number): Observable<SimulationRecord> {
+    return this.http.get<SimulationRecord>(`${this.api}/simulations/${simulationId}`);
+  }
+
   create(input: SimulationInput): Observable<SimulationRecord> {
     return this.http.post<SimulationRecord>(`${this.api}/simulations`, input);
   }

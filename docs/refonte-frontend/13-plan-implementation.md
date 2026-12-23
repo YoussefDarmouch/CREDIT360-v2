@@ -1,0 +1,3 @@
+# Roadmap
+UI-01 tokens/primitives/accessibilité/bundle. UI-02 AppShell/navigation mobile/breadcrumb/permissions. UI-03 clients/simulation/wizard dossier. UI-04 détail dossier/documents/garanties/analyse/décision. UI-05 contrat/OTP/mise en place. UI-06 crédits et modules post-octroi séparés. UI-07 administration/référentiels. UI-08 dashboards distincts sur données existantes, historique/notifications; pas Bloc 6. UI-09 responsive/performance/accessibilité/régression.
+Adapter aux endpoints confirmés. Chaque phase avec critères/tests exécutés/revue/commit. Aucun changement backend/migration/permission sans autorisation.

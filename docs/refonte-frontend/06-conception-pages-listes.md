@@ -1,0 +1,4 @@
+# Pages listes
+Patron: titre/description/action permise; recherche/filtres; compteurs API; table responsive; actions contextuelles; pagination si endpoint; états loading/vide/erreur. Pas de mutation indépendante affichée en continu.
+Clients: identité minimale/CIN selon politique. Simulations: produit/montant/durée/résultat/date. Dossiers: référence/client/produit/statut/complétude. Analyses: ref/client/état/assignation. Crédits: capital initial/restant/statut/échéance. Impayés: crédit/échéance/montant/ancienneté. Recharges: crédit/montant/statut. Assurances: type/capital/prime/statut. Mainlevées: garantie/source/certificat/radiation. Garanties: type/valeur/montant exigé/état. Admin: utilisateurs, rôles, référentiels, habilitations, audit.
+Wireframe: header/action, recherche/filtres, onglets statut, tableau, pagination. Compteur local jamais présenté comme total global.

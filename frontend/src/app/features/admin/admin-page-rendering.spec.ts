@@ -52,6 +52,11 @@ describe('admin pages HTTP rendering', () => {
       request.flush(check.body as object);
       await harness.fixture.whenStable();
       harness.fixture.detectChanges();
+      if (check.path === '/admin/roles') {
+        [...harness.fixture.nativeElement.querySelectorAll('button')].find((button: HTMLButtonElement) =>
+          button.textContent?.includes('Gérer les permissions'))?.click();
+        harness.fixture.detectChanges();
+      }
       expect(harness.fixture.nativeElement.textContent).toContain(check.visible, check.path);
       expect(harness.fixture.nativeElement.textContent).not.toContain('Chargement des données');
     }
@@ -123,6 +128,9 @@ describe('admin pages HTTP rendering', () => {
     expect(harness.fixture.nativeElement.textContent).toContain('Obligatoire');
     expect(harness.fixture.nativeElement.textContent).toContain('Facultative');
     expect(harness.fixture.nativeElement.querySelector('[role="status"]')).toBeNull();
+    [...harness.fixture.nativeElement.querySelectorAll('button')].find((button: HTMLButtonElement) =>
+      button.textContent?.includes('Ajouter une pièce'))?.click();
+    await harness.fixture.whenStable(); harness.fixture.detectChanges();
     const documentLabel = harness.fixture.nativeElement.querySelector('input[formControlName="label"]') as HTMLInputElement;
     documentLabel.value = 'Justificatif modifié'; documentLabel.dispatchEvent(new Event('input'));
     harness.fixture.nativeElement.querySelector('form.edit')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));

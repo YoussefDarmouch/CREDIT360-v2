@@ -1,0 +1,4 @@
+# Tests d'acceptation
+Accès C/A/R/M: route filtrée, DENY, URL directe, session, API 401/403, scopes conseiller/analyste; guard ne remplace pas backend. Listes: filtres/pagination/retour/loading/vide/error/404/responsive. Formulaires: validations, 400/409/version, saisies conservées, busy/double clic, clavier/focus/dirty, fichiers, refresh ciblé; aucun JSON/ID.
+Parcours: simulation→dossier→pièces→soumission; complément; décision/RG-20; sans garantie placement OK, requise manquante refusée, toutes constituées OK; OTP identité; placement simulé; paiements/impayés; recharge; consentement assurance; clôture/mainlevée idempotente; radiation externe.
+Historique/notification scope et total réel. Jasmine/TestBed/build, backend SQL Server credit360_test uniquement, H2 interdit. Viewports 320-1440, clavier/contraste/bundle. Pas de résultat sans exécution.

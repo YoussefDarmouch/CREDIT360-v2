@@ -1,0 +1,40 @@
+﻿<section class="heading detail-heading">
+  <div>
+    <p class="eyebrow">ÉTUDE INDICATIVE</p>
+    <h1>{{ simulation?.productLabel ?? 'Détail de la simulation' }}</h1>
+    @if (simulation) { <p>Simulation enregistrée le {{ simulation.createdAt | date:'medium' }}.</p> }
+  </div>
+  <a class="secondary" routerLink="/simulations">Retour aux simulations</a>
+</section>
+
+@if (loading) { <section class="panel state" role="status">Chargement du détail de la simulation…</section> }
+@else if (error) { <section class="panel error-state" role="alert"><strong>Impossible d’afficher cette simulation</strong><p>{{ error }}</p><a class="secondary" routerLink="/simulations">Retour à la liste</a></section> }
+@else if (simulation; as item) {
+  <section class="panel result-panel" aria-labelledby="simulation-result-title">
+    <div class="result-heading">
+      <div><p class="eyebrow">RÉSULTAT DE LA SIMULATION</p><h2 id="simulation-result-title">{{ item.productLabel }}</h2></div>
+      <span class="badge" [class.eligible]="item.eligible" [class.ineligible]="!item.eligible">{{ item.eligible ? 'Éligibilité indicative' : 'Non éligible' }}</span>
+    </div>
+    <div class="metrics" aria-label="Résultats estimatifs">
+      <article><span>Mensualité estimée</span><strong>{{ item.monthlyPayment }} MAD</strong></article>
+      <article><span>Total à rembourser</span><strong>{{ item.totalCost }} MAD</strong></article>
+      <article><span>Coût des intérêts</span><strong>{{ item.interestCost }} MAD</strong></article>
+      <article><span>Taux d’endettement</span><strong>{{ item.debtRatio }} %</strong></article>
+    </div>
+    @if (!item.eligible && item.ineligibilityReason) { <p class="notice warning">{{ item.ineligibilityReason }}</p> }
+  </section>
+
+  <section class="panel parameters" aria-labelledby="simulation-parameters-title">
+    <div class="section-heading"><div><p class="eyebrow">PARAMÈTRES ENREGISTRÉS</p><h2 id="simulation-parameters-title">Données utilisées pour le calcul</h2></div></div>
+    <dl class="details-grid">
+      <div><dt>Produit</dt><dd>{{ item.productLabel }}</dd></div>
+      <div><dt>Montant demandé</dt><dd>{{ item.principalAmount }} MAD</dd></div>
+      <div><dt>Durée</dt><dd>{{ item.durationMonths }} mois</dd></div>
+      <div><dt>Taux annuel nominal</dt><dd>{{ item.annualRate }} %</dd></div>
+      <div><dt>Revenu mensuel net</dt><dd>{{ item.monthlyIncome }} MAD</dd></div>
+      <div><dt>Charges mensuelles</dt><dd>{{ item.monthlyCharges }} MAD</dd></div>
+      <div><dt>Date d’enregistrement</dt><dd>{{ item.createdAt | date:'medium' }}</dd></div>
+    </dl>
+    <p class="disclaimer">Cette estimation est indicative et ne constitue pas une décision d’octroi.</p>
+  </section>
+}

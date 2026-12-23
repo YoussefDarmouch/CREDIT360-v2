@@ -9,6 +9,11 @@ import { AuthService } from '../../core/auth/auth.service';
   imports: [ReactiveFormsModule, RouterLink],
   template: `
     <main class="auth-shell">
+      <aside class="auth-story" aria-label="CRÉDIT 360°">
+        <div class="brand-lockup"><span class="brand-mark small" aria-hidden="true">360°</span><span>CRÉDIT 360°<small>Banque Populaire · Espace métier</small></span></div>
+        <div class="auth-story-copy"><p class="eyebrow">FINANCEMENT, EN TOUTE CLARTÉ</p><h2>Chaque dossier avance avec une vision claire.</h2><p>Un espace de travail conçu pour suivre les demandes, faciliter l’instruction et accompagner chaque étape du parcours de crédit.</p></div>
+        <div class="auth-story-foot">CRÉDIT 360° <span aria-hidden="true">·</span> ESPACE COLLABORATEUR</div>
+      </aside>
       <section class="auth-card" aria-labelledby="login-title">
         <div class="brand-mark" aria-hidden="true">360°</div>
         <p class="eyebrow">BANQUE POPULAIRE · ESPACE COLLABORATEUR</p>

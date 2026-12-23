@@ -1,0 +1,74 @@
+button, [role=button] { cursor: pointer; }
+button:disabled, [role=button][aria-disabled=true] { cursor: not-allowed; opacity: 0.58; }
+
+.primary, .secondary, .quiet-button, .primary-button, .btn-accent {
+  min-height: var(--ds-button-height);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-decoration: none;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast), transform var(--transition-fast);
+}
+
+.primary, .primary-button {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--text-on-primary);
+  box-shadow: var(--shadow-sm);
+}
+.primary:hover:not(:disabled), .primary-button:hover:not(:disabled) {
+  border-color: var(--primary-hover);
+  background: var(--primary-hover);
+  box-shadow: var(--shadow-md);
+}
+
+.btn-accent {
+  border-color: var(--accent-orange);
+  background: var(--accent-orange);
+  color: #FFFFFF;
+  box-shadow: var(--shadow-sm);
+}
+.btn-accent:hover:not(:disabled) {
+  border-color: var(--accent-orange-hover);
+  background: var(--accent-orange-hover);
+}
+
+.secondary, .quiet-button {
+  border-color: var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+.secondary:hover:not(:disabled), .quiet-button:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--bg-surface-subtle);
+}
+
+button.small, .table-actions button, td button {
+  min-height: 2rem;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.8rem;
+}
+
+.admin-content .primary, .admin-content .primary-button,
+.workspace-content .panel button.primary, .workspace-content .panel button.primary-button {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--text-on-primary);
+}
+.admin-content .primary:hover:not(:disabled), .admin-content .primary-button:hover:not(:disabled),
+.workspace-content .panel button.primary:hover:not(:disabled), .workspace-content .panel button.primary-button:hover:not(:disabled) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
+.workspace-content .panel button.secondary, .workspace-content .panel button.quiet-button {
+  border-color: var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}

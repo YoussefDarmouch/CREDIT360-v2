@@ -15,6 +15,7 @@ describe('AppComponent', () => {
     expect(routes[0]?.path).toBe('');
     expect(routes.some((route) => route.path === 'login')).toBeTrue();
     expect(routes.at(-1)).toEqual(jasmine.objectContaining({ path: '**', redirectTo: '' }));
+    expect(routes.find(route => route.path === 'ui-foundation-preview')?.loadComponent).toBeDefined();
   });
 
   it('initializes the root component', () => {

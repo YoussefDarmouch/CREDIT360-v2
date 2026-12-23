@@ -34,11 +34,11 @@ describe('DossierContractSignaturesComponent', () => {
       signers: [{ signerType: 'CLIENT', signed: false, signedAt: null }, { signerType: 'CONSEILLER', signed: false, signedAt: null }, { signerType: 'RESPONSABLE', signed: false, signedAt: null }],
     });
     fixture.detectChanges();
-    spyOn(window, 'confirm').and.returnValue(false);
-
     fixture.componentInstance.generateContract();
+    fixture.detectChanges();
 
-    expect(window.confirm).toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('c360-confirm-dialog')).not.toBeNull();
+    fixture.nativeElement.querySelector('c360-confirm-dialog button:not(.confirm)').click();
     http.expectNone({ method: 'POST', url: 'http://localhost:8080/api/v1/dossiers/APP-REVISION/contrat' });
     fixture.destroy();
   });
