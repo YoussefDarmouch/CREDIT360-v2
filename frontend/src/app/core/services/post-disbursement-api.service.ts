@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 import { API_BASE_URL } from '../../app.config';
 
 export interface SettlementAllocation { installmentNumber: number; principalAmount: number; interestAmount: number; }
-export interface Delinquency { id: number | null; installmentId: number; installmentNumber: number; creditReference: string; applicationReference: string; clientName: string; dueDate: string; daysLate: number; level: string; status: string; principalRemaining: number; interestRemaining: number; actions: { id:number; actionType:string; reason:string; occurredAt:string }[]; }
+export interface Delinquency { id: number | null; installmentId: number; installmentNumber: number; creditReference: string; applicationReference: string; clientName: string; dueDate: string; daysLate: number; level: string; status: string; principalRemaining: number; interestRemaining: number; actions: { id:number; type?:string; actionType?:string; reason:string; occurredAt:string }[]; }
 export interface TopUp { id:number; reference:string; existingCreditReference:string; newApplicationReference:string; outstandingBalanceSnapshot:number; newFinancingAmount:number; feesAmount:number; insuranceAmount:number; status:string; requestedByUserId:number; decidedByUserId:number|null; createdAt:string; decidedAt:string|null; }
 export interface TopUpSimulationResult { newFinancingAmount:number; settlementAmount:number; feesAmount:number; insuranceAmount:number; netAmount:number; currencyCode:string; }
 export interface CreditInsurance { id:number; reference:string; applicationReference:string; creditReference:string|null; insuranceType:string; insuredCapital:number; annualPremiumRate:number; monthlyPremium:number; status:string; insurerName:string|null; subscribedAt:string|null; effectiveOn:string|null; }
@@ -26,6 +26,7 @@ export class PostDisbursementApiService {
   private readonly http=inject(HttpClient); private readonly base=inject(API_BASE_URL);
   delinquencies(includeClosed=false):Observable<Delinquency[]>{return this.http.get<Delinquency[]>(`${this.base}/impayes`,{params:{includeClosed}});}
   collectionAction(id:number,actionType:string,reason:string):Observable<unknown>{return this.http.post(`${this.base}/impayes/${id}/actions`,{actionType,reason});}
+  collectionActionDocument(actionId:number):Observable<Blob>{return this.http.get(`${this.base}/impayes/actions/${actionId}/document`,{responseType:'blob'});}
   topUps():Observable<TopUp[]>{return this.http.get<TopUp[]>(`${this.base}/recharges`);}
   topUpCredits():Observable<TopUpCreditOption[]>{return this.http.get<TopUpCreditOption[]>(`${this.base}/recharges/credits`);}
   topUpInstallments(creditReference:string):Observable<TopUpInstallment[]>{return this.http.get<TopUpInstallment[]>(`${this.base}/recharges/${encodeURIComponent(creditReference)}/echeances`);}

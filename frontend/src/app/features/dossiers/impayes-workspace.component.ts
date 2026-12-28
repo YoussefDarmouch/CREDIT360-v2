@@ -248,13 +248,20 @@ type AgeFilter = '' | 'LT30' | 'GE30' | 'GE60' | 'GE90';
           } @else {
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Date</th><th>Type d’action</th><th>Motif</th></tr></thead>
+                <thead><tr><th>Date</th><th>Type d’action</th><th>Motif</th><th>Document</th></tr></thead>
                 <tbody>
                   @for (act of selected.actions; track act.id) {
                     <tr>
                       <td>{{ act.occurredAt | date:'medium' }}</td>
-                      <td><c360-status-badge [label]="actionTypeLabel(act.actionType)" tone="info" /></td>
+                      <td><c360-status-badge [label]="actionTypeLabel(act.type ?? act.actionType ?? '')" tone="info" /></td>
                       <td>{{ act.reason }}</td>
+                      <td>
+                        @if ((act.type ?? act.actionType) === 'MISE_EN_DEMEURE') {
+                          <button type="button" class="secondary small-btn" (click)="downloadActionDocument(act.id)">Télécharger</button>
+                        } @else {
+                          <span>—</span>
+                        }
+                      </td>
                     </tr>
                   }
                 </tbody>
@@ -530,7 +537,7 @@ export class ImpayesWorkspaceComponent implements OnInit {
   get historyEvents(): HistoryEvent[] {
     if (!this.selected) return [];
     return this.selected.actions.map(act => ({
-      title: this.actionTypeLabel(act.actionType),
+      title: this.actionTypeLabel(act.type ?? act.actionType ?? ''),
       date: act.occurredAt,
       description: act.reason,
     }));
@@ -647,7 +654,25 @@ export class ImpayesWorkspaceComponent implements OnInit {
       MISE_EN_DEMEURE: 'Mise en demeure',
       PROCEDURE: 'Procédure de recouvrement',
     };
-    return labels[type] ?? type.replaceAll('_', ' ');
+    return labels[type] ?? (type ? type.replaceAll('_', ' ') : 'Action');
+  }
+
+  downloadActionDocument(actionId: number): void {
+    this.api.collectionActionDocument(actionId).subscribe({
+      next: blob => {
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = `mise-en-demeure-${actionId}.txt`;
+        anchor.click();
+        URL.revokeObjectURL(url);
+      },
+      error: err => {
+        this.error = err instanceof HttpErrorResponse && typeof err.error?.message === 'string'
+          ? err.error.message
+          : 'Impossible de télécharger le courrier.';
+      },
+    });
   }
 
   private errorMessage(err: unknown): string {

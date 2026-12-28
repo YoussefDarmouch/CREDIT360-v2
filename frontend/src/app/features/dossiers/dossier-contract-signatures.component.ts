@@ -1,76 +1,269 @@
-import { DatePipe } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
-import { ToastComponent } from '../../shared/ui/ui-primitives.component';
-import { ConfirmDialogComponent } from '../../shared/ui/ui-dialog.component';
 import { ContractRecord, CreditLifecycleApiService, OtpChallenge, SignatureStatus } from '../../core/services/credit-lifecycle-api.service';
+import { ConfirmDialogComponent } from '../../shared/ui/ui-dialog.component';
+import { OtpInputComponent, SignatureStepItem, SignatureStepperComponent } from '../../shared/ui/ui-otp-input.component';
+import { ToastComponent } from '../../shared/ui/ui-primitives.component';
 
 @Component({
   selector: 'c360-dossier-contract-signatures',
   standalone: true,
-  imports: [DatePipe, FormsModule, RouterLink, ToastComponent, ConfirmDialogComponent],
+  imports: [DecimalPipe, FormsModule, RouterLink, ToastComponent, ConfirmDialogComponent, OtpInputComponent, SignatureStepperComponent],
   template: `
     @if (available) {
       <section class="panel lifecycle" id="dossier-contract">
-        <p class="eyebrow">CONTRAT ET SIGNATURES</p>
-        <h2>Contrat de la décision acceptée</h2>
+        <div class="section-header">
+          <div>
+            <p class="eyebrow">CONTRAT ET SIGNATURES</p>
+            <h2>Signature électronique du contrat</h2>
+          </div>
+          @if (contract && auth.hasPermission('UC-013')) {
+            <div class="header-actions">
+              <button class="secondary" type="button" (click)="downloadContract()">Télécharger le PDF</button>
+              <button class="secondary" type="button" [disabled]="busy" (click)="loadSignatures()">Actualiser les signatures</button>
+            </div>
+          }
+        </div>
+
         @if (error) { <div class="notice error" role="alert">{{ error }}</div> }
         @if (message) { <c360-toast [message]="message" tone="success" (dismiss)="message=''" /> }
-        <c360-confirm-dialog [open]="revisionConfirmationOpen" title="Créer une nouvelle version ?" message="Une nouvelle version rendra les signatures de la version actuelle non applicables. Continuer ?" [busy]="busy" (cancel)="revisionConfirmationOpen=false" (confirm)="confirmGenerateContract()" />
+
+        <c360-confirm-dialog
+          [open]="revisionConfirmationOpen"
+          title="Créer une nouvelle version ?"
+          message="Une nouvelle version rendra les signatures de la version actuelle non applicables. Continuer ?"
+          [busy]="busy"
+          (cancel)="revisionConfirmationOpen=false"
+          (confirm)="confirmGenerateContract()"
+        />
+
+        <!-- Contract Summary Card -->
+        <section class="summary-card" aria-label="Résumé du contrat">
+          <div><span>Référence du dossier</span><strong>{{ reference }}</strong></div>
+          @if (clientName) { <div><span>Nom du client</span><strong>{{ clientName }}</strong></div> }
+          @if (amount !== null) { <div><span>Montant du crédit</span><strong>{{ amount | number:'1.2-2' }} MAD</strong></div> }
+          @if (durationMonths !== null) { <div><span>Durée du crédit</span><strong>{{ durationMonths }} mois</strong></div> }
+          <div><span>Rôle du signataire</span><strong>{{ signerLabel(challengeSigner || signerType) }}</strong></div>
+          @if (contract) { <div><span>Version / Empreinte</span><strong>v{{ contract.revision }} · <code>{{ contract.sha256.slice(0, 12) }}…</code></strong></div> }
+        </section>
+
         @if (status === 'ACCEPTE' && canGenerate) {
-          <button class="primary" type="button" [disabled]="busy || loading || !contractAvailabilityVerified" (click)="generateContract()">
-            {{ busy ? 'Traitement…' : (existingContract ? 'Générer une nouvelle version du contrat' : 'Générer le contrat PDF') }}
-          </button>
+          <div class="contract-gen-row">
+            <button class="primary" type="button" [disabled]="busy || loading || !contractAvailabilityVerified" (click)="generateContract()">
+              {{ busy ? 'Traitement…' : (existingContract ? 'Générer une nouvelle version du contrat' : 'Générer le contrat PDF') }}
+            </button>
+          </div>
         }
+
         @if (loading) { <p class="state" role="status">Chargement du contrat et des signatures…</p> }
-        @if (contract) {
-          <p>Version {{ contract.revision }} · empreinte SHA-256 <code>{{ contract.sha256 }}</code></p>
-          @if (auth.hasPermission('UC-013')) { <button class="secondary" type="button" (click)="downloadContract()">Télécharger le PDF</button> }
-        }
+
         @if (existingContract && !contract && auth.hasPermission('UC-013')) {
-          <p>Un contrat existe. Les métadonnées des signatures ne sont pas accessibles avec vos permissions effectives.</p>
+          <p class="hint">Un contrat existe. Les métadonnées des signatures ne sont pas accessibles avec vos permissions effectives.</p>
           <button class="secondary" type="button" (click)="downloadContract()">Télécharger le PDF</button>
         }
-        @if (contract && auth.hasPermission('UC-013')) {
-          <button class="secondary" type="button" [disabled]="busy" (click)="loadSignatures()">Actualiser les signatures</button>
-          @if (signatureStatus) { <ul>@for (signer of signatureStatus.signers; track signer.signerType) { <li>{{ signer.signerType }} : {{ signer.signed ? 'Signé' : 'En attente' }}</li> }</ul> }
+
+        @if (contract && auth.hasPermission('UC-013') && signatureStatus) {
+          <div class="stepper-wrap">
+            <c360-signature-stepper [steps]="stepperItems" />
+          </div>
         }
+
+        @if (lastSuccessMessage) {
+          <section class="success-card" role="status" aria-live="polite">
+            <svg class="check-svg" viewBox="0 0 64 64" aria-hidden="true">
+              <circle class="check-circle" cx="32" cy="32" r="28" />
+              <path class="check-path" d="M20 33l8 8 16-18" />
+            </svg>
+            <div>
+              <strong>Signature confirmée avec succès</strong>
+              <p>{{ lastSuccessMessage }}</p>
+            </div>
+          </section>
+        }
+
         @if (status === 'ACCEPTE' && canIssueOtp) {
-          <label>Signataire<select name="signer" [(ngModel)]="signerType"><option value="CLIENT">Client</option>@if (auth.user?.role === 'conseiller') { <option value="CONSEILLER">Conseiller</option> } @if (auth.user?.role === 'responsable') { <option value="RESPONSABLE">Responsable habilité</option> }</select></label>
-          <button class="secondary" type="button" [disabled]="busy || loading" (click)="issueOtp()">Envoyer un code OTP</button>
-          @if (challenge) {
-            <p>Challenge {{ challenge.challengeId }} · expiration {{ challenge.expiresAt | date:'short' }}</p>
-            @if (challenge.deliveryMode === 'LOCAL_OUTBOX') { <p class="notice success">Code déposé dans la boîte locale sécurisée. Récupération unique avec <code>.&#92;infrastructure&#92;sqlserver&#92;Get-Credit360DemoOtp.ps1 -ChallengeId {{ challenge.challengeId }}</code>. Le code n'est pas renvoyé par l'API.</p> }
-            @if (challengeSigner === 'CLIENT') {
-              @if (challenge.deliveryMode === 'EMAIL') { <p>Le client confirme depuis le lien envoyé à son adresse de contact.</p> }
-              @else { <p>En mode local, transmettez au client son challenge et le code récupéré dans la boîte locale.</p> }
-              <a class="secondary" [routerLink]="'/signature/client'" [queryParams]="{ challengeId: challenge.challengeId }">Ouvrir la page de signature client</a>
-            } @else {
-              @if (auth.hasPermission('UC-036')) { <label>Code reçu<input name="signatureOtp" inputmode="numeric" maxlength="6" [(ngModel)]="otpCode"></label><button class="primary" type="button" [disabled]="busy || otpCode.length !== 6" (click)="confirmOtp()">Confirmer la signature {{ challengeSigner }}</button> }
+          <div class="otp-workspace">
+            <div class="signer-bar">
+              <label>
+                <span>Signataire</span>
+                <select name="signer" [(ngModel)]="signerType">
+                  <option value="CLIENT">Client</option>
+                  @if (auth.user?.role === 'conseiller') { <option value="CONSEILLER">Conseiller</option> }
+                  @if (auth.user?.role === 'responsable') { <option value="RESPONSABLE">Responsable habilité</option> }
+                </select>
+              </label>
+              <button class="secondary" type="button" [disabled]="busy || loading" (click)="issueOtp()">
+                {{ challenge ? 'Renvoyer le code' : 'Envoyer un code OTP' }}
+              </button>
+            </div>
+
+            @if (challenge) {
+              <section class="otp-card" aria-labelledby="staff-otp-title">
+                <div class="otp-hero">
+                  <div class="shield-badge" aria-hidden="true">
+                    <svg viewBox="0 0 64 64">
+                      <path d="M32 6L10 14v17c0 14 9.4 25.8 22 29 12.6-3.2 22-15 22-29V14L32 6z" fill="#0B192C" />
+                      <path d="M23 38l2-6 11-11 4 4-11 11-6 2z" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linejoin="round" />
+                      <path d="M21 44c4-2 7 2 11-1s7-2 11 0" fill="none" stroke="#34D399" stroke-width="2.2" stroke-linecap="round" />
+                    </svg>
+                  </div>
+                  <div>
+                    <h3 id="staff-otp-title">Signature électronique sécurisée</h3>
+                    <p>Confirmez votre identité pour signer votre contrat de crédit.</p>
+                  </div>
+                </div>
+
+                <div class="challenge-meta">
+                  <span>Destination : <strong>{{ maskedDestination }}</strong></span>
+                  <span class="countdown" [class.expired]="remainingSeconds === 0">
+                    @if (remainingSeconds > 0) {
+                      Expire dans <strong>{{ formattedCountdown }}</strong>
+                    } @else {
+                      Code expiré
+                    }
+                  </span>
+                </div>
+
+                @if (challenge.deliveryMode === 'LOCAL_OUTBOX') {
+                  <p class="notice success">
+                    Code déposé dans la boîte locale sécurisée. Récupération unique avec
+                    <code>.\infrastructure\sqlserver\Get-Credit360DemoOtp.ps1 -ChallengeId {{ challenge.challengeId }}</code>.
+                    Le code n’est jamais renvoyé par l’API.
+                  </p>
+                }
+
+                @if (challengeSigner === 'CLIENT') {
+                  <p class="hint">
+                    {{ challenge.deliveryMode === 'EMAIL'
+                      ? 'Le client confirme depuis le lien envoyé à son adresse de contact.'
+                      : 'En mode local, transmettez au client son lien de signature et le code récupéré dans la boîte locale.' }}
+                  </p>
+                  <div class="otp-actions">
+                    <a
+                      class="primary"
+                      [routerLink]="'/signature/client'"
+                      [queryParams]="{
+                        challengeId: challenge.challengeId,
+                        ref: reference,
+                        client: clientName || undefined,
+                        amount: amount !== null ? (amount + ' MAD') : undefined,
+                        duration: durationMonths !== null ? (durationMonths + ' mois') : undefined
+                      }"
+                    >
+                      Ouvrir la page de signature client
+                    </a>
+                    <button class="secondary" type="button" [disabled]="busy || remainingSeconds > 0" (click)="issueOtp()">
+                      {{ remainingSeconds > 0 ? 'Renvoyer le code (' + formattedCountdown + ')' : 'Renvoyer le code' }}
+                    </button>
+                  </div>
+                } @else if (auth.hasPermission('UC-036')) {
+                  @if (otpError) {
+                    <div class="notice error" role="alert">{{ otpError }}</div>
+                  }
+                  <div class="otp-input-block">
+                    <label>Code de vérification à 6 chiffres</label>
+                    <c360-otp-input
+                      [value]="otpCode"
+                      [disabled]="busy || remainingSeconds === 0"
+                      [invalid]="!!otpError"
+                      (valueChange)="onOtpChange($event)"
+                      (completed)="confirmOtp()"
+                    />
+                  </div>
+                  <div class="otp-actions">
+                    <button class="primary" type="button" [disabled]="busy || otpCode.length !== 6 || remainingSeconds === 0" (click)="confirmOtp()">
+                      {{ busy ? 'Vérification…' : 'Confirmer la signature' }}
+                    </button>
+                    <button class="secondary" type="button" [disabled]="busy || remainingSeconds > 0" (click)="issueOtp()">
+                      {{ remainingSeconds > 0 ? 'Renvoyer le code (' + formattedCountdown + ')' : 'Renvoyer le code' }}
+                    </button>
+                  </div>
+                }
+              </section>
             }
-          }
+          </div>
         }
-        @if (!loading && !existingContract && !contract && status === 'ACCEPTE') { <p class="empty">Aucun contrat n’a encore été généré.</p> }
+
+        @if (!loading && !existingContract && !contract && status === 'ACCEPTE') {
+          <p class="empty">Aucun contrat n’a encore été généré.</p>
+        }
+
         @if (status === 'SIGNE' && canPutInPlace) {
-          <section class="setup"><p class="eyebrow">MISE EN PLACE</p><h3>Déblocage simulé pour démonstration PFE</h3><p>Aucun ordre n’est transmis à un système bancaire.</p><button class="primary" type="button" [disabled]="busy" (click)="putInPlace()">Confirmer la mise en place simulée</button></section>
+          <section class="setup">
+            <p class="eyebrow">MISE EN PLACE</p>
+            <h3>Déblocage simulé pour démonstration PFE</h3>
+            <p>Aucun ordre n’est transmis à un système bancaire.</p>
+            <button class="primary" type="button" [disabled]="busy" (click)="putInPlace()">Confirmer la mise en place simulée</button>
+          </section>
         }
       </section>
     }
   `,
   styles: [`
-    :host{display:block}.panel{padding:1.1rem;border:1px solid var(--border-default);border-radius:var(--radius-lg);background:var(--bg-surface);box-shadow:var(--shadow-sm)}.panel label{display:grid;gap:.35rem;margin:.65rem 0;color:var(--text-secondary);font-size:.82rem}.panel input,.panel select{min-height:2.5rem;padding:.5rem .65rem;border:1px solid var(--border-default);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--text-primary);font:inherit}.eyebrow{color:var(--primary-text);font-size:.65rem;font-weight:700;letter-spacing:.09em}.primary,.secondary{display:inline-flex;align-items:center;min-height:2.4rem;margin:.25rem .45rem .25rem 0;padding:.5rem .8rem;border:1px solid var(--border-default);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--text-primary);font:inherit;font-weight:600;text-decoration:none;cursor:pointer}.secondary:hover:not(:disabled){border-color:var(--border-strong);background:var(--bg-surface-subtle)}.primary{border-color:var(--primary);background:var(--primary);color:var(--text-on-primary)}.primary:hover:not(:disabled){background:var(--primary-hover)}.primary:disabled,.secondary:disabled{opacity:.5;cursor:not-allowed}.notice{padding:.75rem;border-radius:var(--radius-sm)}.notice.error{background:var(--danger-soft);color:var(--danger)}.notice.success{background:var(--success-soft);color:var(--success)}.state,.empty{padding:.8rem;color:var(--text-muted);text-align:center}.panel code{overflow-wrap:anywhere}
+    :host { display: block; }
+    .panel { padding: 1.25rem; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-surface); box-shadow: var(--shadow-sm); display: grid; gap: 1rem; }
+    .section-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+    .section-header h2 { margin: 0.2rem 0 0; color: var(--text-primary); font-size: 1.15rem; }
+    .header-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .eyebrow { margin: 0; color: var(--primary-text); font-size: 0.68rem; font-weight: 800; letter-spacing: 0.1em; }
+    .summary-card { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.8rem; padding: 0.95rem 1rem; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface-subtle); }
+    .summary-card > div { display: grid; gap: 0.18rem; min-width: 0; }
+    .summary-card span { color: var(--text-muted); font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+    .summary-card strong { color: var(--text-primary); font-size: 0.86rem; overflow-wrap: anywhere; }
+    .stepper-wrap { padding: 0.25rem 0; }
+    .otp-workspace { display: grid; gap: 1rem; }
+    .signer-bar { display: flex; align-items: end; gap: 0.75rem; flex-wrap: wrap; }
+    .signer-bar label { display: grid; gap: 0.35rem; color: var(--text-secondary); font-size: 0.82rem; font-weight: 600; min-width: 14rem; }
+    .signer-bar select { min-height: 2.55rem; padding: 0.45rem 0.7rem; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); font: inherit; }
+    .otp-card { display: grid; gap: 1rem; padding: 1.25rem; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: linear-gradient(180deg, var(--bg-surface) 0%, var(--bg-surface-subtle) 100%); box-shadow: var(--shadow-sm); }
+    .otp-hero { display: flex; align-items: center; gap: 0.9rem; }
+    .shield-badge { width: 3.2rem; height: 3.2rem; flex: 0 0 3.2rem; }
+    .shield-badge svg { width: 100%; height: 100%; }
+    .otp-hero h3 { margin: 0; color: var(--text-primary); font-size: 1.05rem; font-weight: 800; }
+    .otp-hero p { margin: 0.2rem 0 0; color: var(--text-secondary); font-size: 0.85rem; }
+    .challenge-meta { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; padding: 0.65rem 0.85rem; border-radius: var(--radius-sm); background: var(--bg-surface); border: 1px solid var(--border-default); font-size: 0.82rem; color: var(--text-secondary); }
+    .countdown strong { color: var(--primary-text); font-variant-numeric: tabular-nums; }
+    .countdown.expired { color: var(--danger); font-weight: 700; }
+    .otp-input-block { display: grid; gap: 0.5rem; }
+    .otp-input-block label { color: var(--text-primary); font-size: 0.84rem; font-weight: 700; }
+    .otp-actions { display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: center; }
+    .success-card { display: flex; align-items: center; gap: 0.9rem; padding: 1rem 1.1rem; border-radius: var(--radius-md); background: var(--success-soft); border: 1px solid rgba(16, 185, 129, 0.35); color: var(--success); }
+    .success-card strong { display: block; font-size: 0.95rem; }
+    .success-card p { margin: 0.15rem 0 0; color: var(--text-primary); font-size: 0.84rem; }
+    .check-svg { width: 2.8rem; height: 2.8rem; flex: 0 0 2.8rem; }
+    .check-circle { fill: #ECFDF5; stroke: #10B981; stroke-width: 3; }
+    .check-path { fill: none; stroke: #059669; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 48; stroke-dashoffset: 48; animation: draw-check 0.45s ease forwards; }
+    .primary, .secondary { display: inline-flex; align-items: center; justify-content: center; min-height: 2.5rem; padding: 0.55rem 0.95rem; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+    .secondary:hover:not(:disabled) { border-color: var(--border-strong); background: var(--bg-surface-subtle); }
+    .primary { border-color: var(--primary); background: var(--primary); color: var(--text-on-primary); }
+    .primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .primary:disabled, .secondary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .notice { padding: 0.75rem 0.9rem; border-radius: var(--radius-sm); font-size: 0.84rem; }
+    .notice.error { background: var(--danger-soft); color: var(--danger); }
+    .notice.success { background: var(--success-soft); color: var(--success); }
+    .hint, .state, .empty { margin: 0; color: var(--text-muted); font-size: 0.84rem; }
+    .setup { padding: 1rem; border-radius: var(--radius-md); background: var(--bg-surface-subtle); border: 1px solid var(--border-default); display: grid; gap: 0.5rem; justify-items: start; }
+    .setup h3, .setup p { margin: 0; }
+    .panel code { overflow-wrap: anywhere; }
+    @keyframes draw-check { to { stroke-dashoffset: 0; } }
   `],
 })
-export class DossierContractSignaturesComponent implements OnChanges {
+export class DossierContractSignaturesComponent implements OnChanges, OnDestroy {
   @Input({ required: true }) reference = '';
   @Input({ required: true }) status = '';
+  @Input() clientName = '';
+  @Input() amount: number | string | null = null;
+  @Input() durationMonths: number | null = null;
   @Output() readonly statusChanged = new EventEmitter<string>();
   @Output() readonly refreshRequested = new EventEmitter<void>();
+
   readonly auth = inject(AuthService);
   private readonly api = inject(CreditLifecycleApiService);
+
   contract: ContractRecord | null = null;
   existingContract = false;
   contractAvailabilityVerified = false;
@@ -79,11 +272,15 @@ export class DossierContractSignaturesComponent implements OnChanges {
   challengeSigner = '';
   signerType = 'CLIENT';
   otpCode = '';
+  otpError = '';
   busy = false;
   loading = false;
   error = '';
   message = '';
+  lastSuccessMessage = '';
   revisionConfirmationOpen = false;
+  remainingSeconds = 0;
+  private countdownTimer: ReturnType<typeof setInterval> | null = null;
   private idempotencyKey = crypto.randomUUID();
 
   get available(): boolean {
@@ -95,6 +292,46 @@ export class DossierContractSignaturesComponent implements OnChanges {
   get canConfirmStaffSignature(): boolean { return ['conseiller', 'responsable'].includes(this.auth.user?.role ?? '') && this.auth.hasPermission('UC-036'); }
   get canPutInPlace(): boolean { return ['responsable', 'administrateur'].includes(this.auth.user?.role ?? '') && this.auth.hasPermission('UC-037'); }
 
+  get maskedDestination(): string {
+    if (!this.challenge) return '';
+    return this.challenge.deliveryMode === 'EMAIL'
+      ? 'Courriel de contact enregistré (masqué)'
+      : 'Boîte locale sécurisée (mode démonstration)';
+  }
+
+  get formattedCountdown(): string {
+    const mins = Math.floor(this.remainingSeconds / 60);
+    const secs = this.remainingSeconds % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+
+  get stepperItems(): SignatureStepItem[] {
+    const order: Array<{ type: string; label: string }> = [
+      { type: 'CONSEILLER', label: 'Conseiller' },
+      { type: 'CLIENT', label: 'Client' },
+      { type: 'RESPONSABLE', label: 'Responsable' },
+    ];
+    const map = new Map((this.signatureStatus?.signers ?? []).map(s => [s.signerType, s]));
+    return order.map(item => {
+      const record = map.get(item.type);
+      const signed = record?.signed ?? false;
+      const active = !signed && !!this.challenge && this.challengeSigner === item.type;
+      return {
+        signerType: item.type,
+        label: item.label,
+        signed,
+        signedAt: record?.signedAt ?? null,
+        active,
+      };
+    });
+  }
+
+  signerLabel(type: string): string {
+    if (type === 'CONSEILLER') return 'Conseiller';
+    if (type === 'RESPONSABLE') return 'Responsable habilité';
+    return 'Client';
+  }
+
   ngOnChanges(changes: SimpleChanges): void {
     if ((changes['reference'] || changes['status']) && this.available) {
       this.contract = null;
@@ -104,6 +341,10 @@ export class DossierContractSignaturesComponent implements OnChanges {
       if (this.auth.hasPermission('UC-013')) this.loadSignatures(true);
       else if (this.status === 'ACCEPTE' && this.canGenerate) this.detectExistingContract();
     }
+  }
+
+  ngOnDestroy(): void {
+    this.stopCountdown();
   }
 
   generateContract(): void {
@@ -159,19 +400,48 @@ export class DossierContractSignaturesComponent implements OnChanges {
 
   issueOtp(): void {
     if (this.status !== 'ACCEPTE' || !this.canIssueOtp) return;
-    this.busy = true; this.error = ''; this.message = '';
+    this.busy = true; this.error = ''; this.otpError = ''; this.message = ''; this.lastSuccessMessage = '';
     this.api.issueOtp(this.reference, this.signerType).subscribe({
-      next: value => { this.challenge = value; this.challengeSigner = this.signerType; this.otpCode = ''; this.busy = false; this.message = 'Le challenge a été créé. Le code n’est jamais enregistré en clair.'; },
+      next: value => {
+        this.challenge = value;
+        this.challengeSigner = this.signerType;
+        this.otpCode = '';
+        this.busy = false;
+        this.startCountdown(value.expiresAt);
+        this.message = 'Le challenge a été créé. Le code n’est jamais enregistré en clair.';
+      },
       error: error => { this.busy = false; this.error = this.apiMessage(error, 'Le code OTP n’a pas pu être envoyé.'); },
     });
   }
 
+  onOtpChange(value: string): void {
+    this.otpCode = value;
+    if (this.otpError) this.otpError = '';
+  }
+
   confirmOtp(): void {
-    if (!this.challenge || this.challengeSigner === 'CLIENT' || !this.canConfirmStaffSignature) return;
-    this.busy = true; this.error = ''; this.message = '';
+    if (!this.challenge || this.challengeSigner === 'CLIENT' || !this.canConfirmStaffSignature || !/^[0-9]{6}$/.test(this.otpCode)) return;
+    this.busy = true; this.error = ''; this.otpError = ''; this.message = '';
     this.api.confirmStaff(this.challenge.challengeId, this.otpCode).subscribe({
-      next: result => { this.busy = false; if (!result.confirmed) { this.error = `Signature refusée : ${result.errorCode}.`; return; } this.challenge = null; this.otpCode = ''; this.message = result.allSigned ? 'Les trois signatures sont confirmées.' : 'Signature confirmée.'; this.loadSignatures(); this.refreshRequested.emit(); },
-      error: error => { this.busy = false; this.error = this.apiMessage(error, 'La signature n’a pas pu être confirmée.'); },
+      next: result => {
+        this.busy = false;
+        if (!result.confirmed) {
+          this.otpError = result.errorCode?.includes('EXPIRED')
+            ? 'Ce code a expiré. Cliquez sur « Renvoyer le code » pour en obtenir un nouveau.'
+            : `Code invalide (${result.errorCode ?? 'INVALID'}). Vérifiez les 6 chiffres saisis.`;
+          return;
+        }
+        this.stopCountdown();
+        this.challenge = null;
+        this.otpCode = '';
+        this.lastSuccessMessage = result.allSigned
+          ? 'Les trois signatures sont confirmées. Le contrat est prêt pour la mise en place.'
+          : `Signature ${this.signerLabel(this.challengeSigner)} enregistrée.`;
+        this.message = this.lastSuccessMessage;
+        this.loadSignatures();
+        this.refreshRequested.emit();
+      },
+      error: error => { this.busy = false; this.otpError = this.apiMessage(error, 'La signature n’a pas pu être confirmée.'); },
     });
   }
 
@@ -182,6 +452,31 @@ export class DossierContractSignaturesComponent implements OnChanges {
       next: result => { this.busy = false; this.idempotencyKey = crypto.randomUUID(); this.status = 'MIS_EN_PLACE'; this.statusChanged.emit(this.status); this.message = `Crédit ${result.reference} mis en place en mode simulation.`; },
       error: error => { this.busy = false; this.error = this.apiMessage(error, 'La mise en place simulée a échoué.'); },
     });
+  }
+
+  private startCountdown(expiresAt: string): void {
+    this.stopCountdown();
+    const targetMs = Date.parse(expiresAt);
+    const update = () => {
+      if (Number.isNaN(targetMs)) {
+        this.remainingSeconds = 0;
+        this.stopCountdown();
+        return;
+      }
+      this.remainingSeconds = Math.max(0, Math.floor((targetMs - Date.now()) / 1000));
+      if (this.remainingSeconds === 0) this.stopCountdown();
+    };
+    update();
+    if (this.remainingSeconds > 0) {
+      this.countdownTimer = setInterval(update, 1000);
+    }
+  }
+
+  private stopCountdown(): void {
+    if (this.countdownTimer !== null) {
+      clearInterval(this.countdownTimer);
+      this.countdownTimer = null;
+    }
   }
 
   private apiMessage(error: unknown, fallback: string): string {

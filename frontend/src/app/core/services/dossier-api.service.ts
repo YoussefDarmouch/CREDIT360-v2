@@ -132,6 +132,19 @@ export class DossierApiService {
     });
   }
 
+  cancel(reference: string, version: string, reason: string): Observable<DossierDetail> {
+    return this.http.post<DossierDetail>(`${this.base}/${encodeURIComponent(reference)}/annuler`, { reason }, {
+      headers: { 'If-Match': `"${version}"` },
+    });
+  }
+
+  exportReport(type: 'dossiers' | 'credits', status = '', q = '', format: 'csv' | 'xlsx' = 'csv'): Observable<Blob> {
+    let params = new HttpParams().set('type', type).set('format', format);
+    if (status) params = params.set('status', status);
+    if (q.trim()) params = params.set('q', q.trim());
+    return this.http.get(`${this.api}/rapports/export`, { params, responseType: 'blob' });
+  }
+
   respondComplement(reference: string, complementId: number, responseText: string): Observable<DossierDetail> {
     return this.http.post<DossierDetail>(`${this.base}/${encodeURIComponent(reference)}/complements/${complementId}/repondre`, { responseText });
   }

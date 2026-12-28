@@ -81,4 +81,48 @@ describe('dossier pages', () => {
     await TestBed.inject(Router).navigateByUrl('/');
     expect(fixture.componentInstance.saving).toBeFalse();
   });
+
+  it('exports dossiers CSV with UC-061 and cancels draft with UC-019', () => {
+    Object.defineProperty(auth, 'user', { configurable: true, value: { role: 'conseiller' } });
+    auth.hasPermission.and.callFake(permission => ['UC-011', 'UC-012', 'UC-019', 'UC-061'].includes(permission));
+    const fixture = TestBed.createComponent(DossiersPageComponent);
+    fixture.detectChanges();
+    http.expectOne(`${base}/dossiers?page=0&size=20`).flush({ content: [], totalElements: 0, totalPages: 0, number: 0, size: 20 });
+    fixture.detectChanges();
+
+    const exportBtn = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+      .find(b => b.textContent?.includes('Exporter CSV'));
+    expect(exportBtn).toBeTruthy();
+    exportBtn!.click();
+    const exp = http.expectOne(`${base}/rapports/export?type=dossiers&format=csv`);
+    expect(exp.request.method).toBe('GET');
+    exp.flush(new Blob(['Reference;Client\n'], { type: 'text/csv' }));
+    expect(fixture.componentInstance.success).toContain('Export CSV');
+
+    const excelBtn = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+      .find(b => b.textContent?.includes('Exporter Excel'));
+    expect(excelBtn).toBeTruthy();
+    excelBtn!.click();
+    const expXlsx = http.expectOne(`${base}/rapports/export?type=dossiers&format=xlsx`);
+    expect(expXlsx.request.method).toBe('GET');
+    expXlsx.flush(new Blob(['PK'], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    expect(fixture.componentInstance.success).toContain('Export Excel');
+
+    fixture.componentInstance.detail = {
+      id: 5, reference: 'D-5', status: 'A_COMPLETER', assignedAnalystUserId: null, version: 'v1', client: { id: 1, firstName: 'A', lastName: 'B', nationalId: 'C1' },
+      productCode: 'DEMO_AUTO', productLabel: 'Auto', productFamily: 'AUTO', requestedAmount: 10000, durationMonths: 12,
+      monthlyIncome: 5000, monthlyCharges: 0, annualRate: 5, minAmount: 1000, maxAmount: 50000, minDurationMonths: 6, maxDurationMonths: 60,
+      productVersion: 1, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', complete: false,
+      missingRequiredRequirementIds: [], requirements: [], analyses: [], complements: [], decisions: [], statusHistory: [],
+    };
+    fixture.componentInstance.cancelOpen = true;
+    fixture.componentInstance.cancelReason = 'Client désisté';
+    fixture.componentInstance.confirmCancel();
+    const cancelReq = http.expectOne(`${base}/dossiers/D-5/annuler`);
+    expect(cancelReq.request.method).toBe('POST');
+    expect(cancelReq.request.headers.get('If-Match')).toBe('"v1"');
+    expect(cancelReq.request.body).toEqual({ reason: 'Client désisté' });
+    cancelReq.flush({ ...fixture.componentInstance.detail, status: 'ANNULE', version: 'v2' });
+    expect(fixture.componentInstance.detail?.status).toBe('ANNULE');
+  });
 });

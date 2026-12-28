@@ -77,6 +77,26 @@ class DossierControllerRoleSecurityTest {
         verifyNoInteractions(service);
     }
 
+    @Test
+    @WithMockUser(authorities = {"ROLE_ANALYSTE", "UC-019"})
+    void analystCannotCancelDraftDossierEvenIfPermissionWasGranted() {
+        assertThatThrownBy(() -> controller.cancel(jwt(), auth("ROLE_ANALYSTE", "UC-019"), "D-1", "v1",
+                new ma.credit360.modules.dossier.api.dto.CancelApplicationRequest("Motif")))
+                .isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    @WithMockUser(authorities = {"ROLE_CONSEILLER", "UC-019"})
+    void counselorCanCancelDraftDossierWithinAdvisorScope() {
+        var dto = mock(ma.credit360.modules.dossier.api.dto.ApplicationDto.class);
+        when(dto.version()).thenReturn("v2");
+        when(service.cancel(9L, true, "D-1", "v1", "Client désisté")).thenReturn(dto);
+        controller.cancel(jwt(), auth("ROLE_CONSEILLER", "UC-019"), "D-1", "v1",
+                new ma.credit360.modules.dossier.api.dto.CancelApplicationRequest("Client désisté"));
+        verify(service).cancel(9L, true, "D-1", "v1", "Client désisté");
+    }
+
     private Jwt jwt() { return Jwt.withTokenValue("test").header("alg", "none").claim("sub", "9").build(); }
     private UsernamePasswordAuthenticationToken auth(String... values) {
         return new UsernamePasswordAuthenticationToken("9", "", java.util.Arrays.stream(values).map(SimpleGrantedAuthority::new).toList());

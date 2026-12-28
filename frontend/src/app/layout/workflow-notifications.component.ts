@@ -1,13 +1,14 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, HostListener, OnInit, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth/auth.service';
 import { WorkflowNotification, WorkflowNotificationApiService } from '../core/services/workflow-notification-api.service';
 
 @Component({
   selector: 'c360-workflow-notifications',
   standalone: true,
-  imports: [DatePipe],
+  imports: [DatePipe, RouterLink],
   template: `
     @if (auth.hasPermission('UC-058')) {
       <div class="notification-root">
@@ -70,6 +71,9 @@ import { WorkflowNotification, WorkflowNotificationApiService } from '../core/se
                           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
                           {{ item.createdAt | date:'short' }}
                         </time>
+                        @if (targetRoute(item); as route) {
+                          <a class="mark" [routerLink]="route" (click)="open = false">Consulter</a>
+                        }
                         @if (!item.read && auth.hasPermission('UC-059')) {
                           <button class="mark" type="button" [disabled]="savingId === item.id" (click)="markRead(item)">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>
@@ -256,6 +260,16 @@ export class WorkflowNotificationsComponent implements OnInit {
 
   get unreadCount(): number { return this.items.filter(item => !item.read).length; }
   categoryLabel(type: string): string { return type.replaceAll('_', ' ').replaceAll('-', ' ').toLocaleLowerCase('fr-FR'); }
+  targetRoute(item: WorkflowNotification): string[] | null {
+    const match = `${item.title} ${item.message}`.match(/\b(D-[A-Za-z0-9-]+)\b/);
+    if (!match) return null;
+    const ref = match[1];
+    const role = this.auth.user?.role;
+    if ((role === 'analyste' || role === 'responsable') && this.auth.hasPermission('UC-023')) {
+      return ['/analyses/dossier', ref];
+    }
+    return this.auth.hasPermission('UC-013') ? ['/dossiers', ref] : null;
+  }
   ngOnInit(): void { if (this.auth.hasPermission('UC-058')) this.load(); }
   load(): void {
     if (!this.auth.hasPermission('UC-058')) return;

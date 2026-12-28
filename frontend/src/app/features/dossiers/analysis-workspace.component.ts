@@ -12,11 +12,11 @@ import { DossierDetailSection, DossierDetailSectionsComponent } from './dossier-
 import { GuaranteeApiService, GuaranteeRecord } from '../../core/services/guarantee-api.service';
 import { ToastComponent } from '../../shared/ui/ui-primitives.component';
 import { FilterBarComponent } from '../../shared/ui/ui-data.component';
-import { ModalFormComponent } from '../../shared/ui/ui-dialog.component';
+import { ConfirmDialogComponent, ModalFormComponent } from '../../shared/ui/ui-dialog.component';
 
 @Component({
   selector: 'c360-analysis-workspace', standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe, DecimalPipe, DossierContractSignaturesComponent, DossierDetailSectionsComponent, ToastComponent, FilterBarComponent, ModalFormComponent],
+  imports: [FormsModule, RouterLink, DatePipe, DecimalPipe, DossierContractSignaturesComponent, DossierDetailSectionsComponent, ToastComponent, FilterBarComponent, ModalFormComponent, ConfirmDialogComponent],
   template: `
     @if (reference) {
       <section class="heading"><div><p class="eyebrow">INSTRUCTION DU CRÉDIT</p><h1>{{ detail?.reference }} · {{ detail?.client?.firstName }} {{ detail?.client?.lastName }}</h1><p>{{ detail?.productLabel }} · {{ detail ? statusLabel(detail.status) : '' }}</p></div><div class="actions">@if (auth.hasPermission('UC-077')) { <a class="secondary" [routerLink]="['/dossiers',reference,'garanties']">Garanties</a> }<a class="secondary" [routerLink]="backPath">Retour</a></div></section>
@@ -33,8 +33,9 @@ import { ModalFormComponent } from '../../shared/ui/ui-dialog.component';
         @if (activeDetailSection === 'dossier-analysis' && detail.status === 'EN_COURS' && canAnalyze && (isSupervisor || mine)) {
           <section class="panel" id="dossier-analysis"><p class="eyebrow">ANALYSE FINANCIÈRE</p><h2>Solvabilité calculée</h2>
             @if (latestAnalysis) { <div class="cards metrics"><div><span>Taux d'endettement</span><strong>{{ latestAnalysis.debtRatio }} %</strong></div><div><span>Mensualité estimée</span><strong>{{ latestAnalysis.estimatedMonthlyPayment }} MAD</strong></div><div><span>Capacité de remboursement</span><strong>{{ latestAnalysis.repaymentCapacity }} MAD</strong></div><div><span>Éligibilité calculée</span><strong [class.good]="latestAnalysis.eligible">{{ latestAnalysis.eligible ? 'Éligible' : 'Non éligible' }}</strong></div></div> }
-            <p>{{ observations || 'Aucune observation renseignée.' }}</p><div class="actions"><button class="secondary" type="button" (click)="analysisFormOpen=true">Rédiger les observations</button><button class="primary" type="button" [disabled]="saving || !latestAnalysis" (click)="completeAnalysis()">Terminer l'analyse</button></div>
+            <p>{{ observations || 'Aucune observation renseignée.' }}</p><div class="actions">@if (auth.hasPermission('UC-022')) { <button class="secondary" type="button" [disabled]="saving" (click)="releaseConfirmOpen=true">Libérer le dossier</button> }<button class="secondary" type="button" (click)="analysisFormOpen=true">Rédiger les observations</button><button class="primary" type="button" [disabled]="saving || !latestAnalysis" (click)="completeAnalysis()">Terminer l'analyse</button></div>
           </section>
+          <c360-confirm-dialog [open]="releaseConfirmOpen" title="Libérer le dossier ?" message="Le dossier sera remis dans la file d’attente des dossiers à traiter." confirmLabel="Libérer" [busy]="saving" (cancel)="releaseConfirmOpen=false" (confirm)="confirmRelease()" />
           @if (auth.hasPermission('UC-025')) { <section class="panel"><p class="eyebrow">DEMANDE DE COMPLÉMENT</p><h2>Informations à compléter</h2><p>Choisissez les pièces et expliquez les informations attendues.</p><button class="secondary" type="button" (click)="complementFormOpen=true">Préparer une demande</button></section> }
         }
         @if (activeDetailSection === 'dossier-analysis' && detail.status !== 'EN_COURS' && auth.hasPermission('UC-023') && detail.analyses.length) { <section class="panel" id="dossier-analysis"><p class="eyebrow">ANALYSE FINANCIÈRE</p><h2>Résultat de la dernière analyse</h2>@for (item of detail.analyses; track item.id) { <div class="row"><strong>Révision {{ item.revisionNumber }}</strong><span>{{ item.analyzedAt | date:'short' }} · {{ item.completed ? 'Terminée' : 'En cours' }} · {{ item.eligible ? 'Éligible' : 'Non éligible' }} · endettement {{ item.debtRatio }} %</span></div> }</section> }
@@ -83,7 +84,7 @@ export class AnalysisWorkspaceComponent implements OnInit, OnDestroy {
   authorization: DecisionAuthorization | null = null;
   activeDetailSection = 'dossier-information';
   loading = false; saving = false; error = ''; success = ''; query = ''; status = '';
-  analysisFormOpen = false; complementFormOpen = false; decisionFormOpen = false; refusalFormOpen = false;
+  analysisFormOpen = false; complementFormOpen = false; decisionFormOpen = false; refusalFormOpen = false; releaseConfirmOpen = false;
   observations = ''; complementReason = ''; decisionReason = '';
   approvedAmount = 0; approvedDuration = 0; approvedRate = 0;
   selectedRequirements = new Set<number>();
@@ -180,6 +181,20 @@ export class AnalysisWorkspaceComponent implements OnInit, OnDestroy {
     this.mutate(d => this.api.decide(this.reference,d.version,type,body));
   }
   escalate(): void { this.mutate(d => this.api.escalate(this.reference,d.version)); }
+  confirmRelease(): void {
+    if (!this.detail || this.saving) return;
+    this.saving = true; this.error = ''; this.success = '';
+    this.api.release(this.reference, this.detail.version).subscribe({
+      next: d => {
+        this.detail = d;
+        this.saving = false;
+        this.releaseConfirmOpen = false;
+        this.success = 'Le dossier a été libéré et remis en file d’attente.';
+        this.loadDetail();
+      },
+      error: e => { this.releaseConfirmOpen = false; this.fail(e); },
+    });
+  }
   toggleRequirement(id: number,event: Event): void { if ((event.target as HTMLInputElement).checked) this.selectedRequirements.add(id); else this.selectedRequirements.delete(id); }
   toggleGuarantee(id: number,event: Event): void {
     if ((event.target as HTMLInputElement).checked) { this.selectedGuarantees.add(id); this.guaranteeAmounts[id] ??= null; }

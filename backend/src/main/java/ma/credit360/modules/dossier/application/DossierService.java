@@ -284,6 +284,28 @@ public class DossierService {
         return detail(application, actorId, advisorScope);
     }
 
+    /**
+     * Cancels a draft application (UC-019) when in A_COMPLETER status and a reason is provided.
+     */
+    @Transactional
+    public ApplicationDto cancel(Long actorId, boolean advisorScope, String reference, String expectedVersion, String reason) {
+        if (reason == null || reason.isBlank()) {
+            throw new DossierException(HttpStatus.BAD_REQUEST, "REASON_REQUIRED", "Le motif d'annulation est obligatoire.");
+        }
+        CreditApplicationEntity application = lock(reference, actorId, advisorScope);
+        assertVersion(application, expectedVersion);
+        if (!"A_COMPLETER".equals(application.getStatusCode())) {
+            throw conflict("APPLICATION_NOT_CANCELLABLE", "Seul un brouillon à compléter peut être annulé.");
+        }
+        OffsetDateTime at = now();
+        application.cancel(at);
+        applications.saveAndFlush(application);
+        statusHistory.save(new ApplicationStatusHistoryEntity(application.getId(), actorId,
+                "A_COMPLETER", "ANNULE", "APPLICATION_CANCELLED", at));
+        audit.recordAdministrative(actorId, "APPLICATION_CANCELLED", "CREDIT_APPLICATION", reference, "{}");
+        return detail(application, actorId, advisorScope);
+    }
+
     @Transactional(readOnly = true)
     public AdvisorDashboardDto advisorDashboard(Long actorId) {
         long clientCount = clients.countAccessible(actorId, true);

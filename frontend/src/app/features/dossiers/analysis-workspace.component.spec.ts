@@ -78,4 +78,25 @@ describe('AnalysisWorkspaceComponent guarantee decision flow', () => {
       requiredGuarantees: [{ guaranteeId: 12, securedAmount: 25000 }],
     }));
   });
+
+  it('releases an in-progress dossier back to the queue with UC-022 confirmation', () => {
+    const analysisApi = TestBed.inject(AnalysisApiService) as jasmine.SpyObj<AnalysisApiService>;
+    analysisApi.release = jasmine.createSpy('release').and.returnValue(of({
+      id: 41, reference: 'APP-41', status: 'EN_ANALYSE', client: { id: 7, firstName: 'Nora', lastName: 'Test', nationalId: 'CIN41' },
+      productCode: 'DEMO_AUTO', productLabel: 'Automobile démo', productFamily: 'AUTO', requestedAmount: 100000, durationMonths: 48,
+      monthlyIncome: 12000, monthlyCharges: 1000, annualRate: 5, minAmount: 10000, maxAmount: 500000, minDurationMonths: 12, maxDurationMonths: 84,
+      productVersion: 1, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', version: 'v2', complete: true,
+      missingRequiredRequirementIds: [], requirements: [], analyses: [], complements: [], decisions: [], statusHistory: [],
+    } as any));
+
+    const fixture = TestBed.createComponent(AnalysisWorkspaceComponent);
+    fixture.detectChanges();
+    fixture.componentInstance.detail = {
+      ...fixture.componentInstance.detail!,
+      status: 'EN_COURS',
+    };
+    fixture.componentInstance.confirmRelease();
+    expect(analysisApi.release).toHaveBeenCalledWith('APP-41', 'AQID');
+    expect(fixture.componentInstance.success).toContain('libéré');
+  });
 });

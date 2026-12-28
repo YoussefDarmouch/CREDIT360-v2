@@ -1,4 +1,4 @@
-﻿import { Routes } from '@angular/router';
+import { Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
 import { homeRedirectGuard } from './core/guards/home-redirect.guard';
 import { permissionGuard } from './core/guards/permission.guard';
@@ -83,8 +83,12 @@ export const routes: Routes = [
       ? import('./features/dossiers/advisor-dashboard.component').then(m => m.AdvisorDashboardComponent)
       : (role === 'analyste' || role === 'responsable')
         ? import('./features/dossiers/analysis-workspace.component').then(m => m.AnalysisWorkspaceComponent)
-        : import('./features/auth/role-home.component').then(m => m.RoleHomeComponent),
-      data: { view: role === 'analyste' || role === 'responsable' ? 'dashboard' : undefined } }],
+        : import('./features/admin/admin-page.component').then(m => m.AdminPageComponent),
+      data: role === 'analyste' || role === 'responsable'
+        ? { view: 'dashboard' }
+        : role === 'administrateur'
+          ? { section: 'dashboard' }
+          : undefined }],
   })),
   {
     path: 'admin', loadComponent: () => import('./layout/client-layout.component').then(m => m.ClientLayoutComponent), canActivate: [authGuard, permissionGuard],

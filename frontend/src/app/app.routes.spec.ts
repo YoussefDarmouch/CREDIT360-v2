@@ -227,7 +227,8 @@ describe('application routing', () => {
     harness.detectChanges();
     const page = harness.routeNativeElement!;
     expect(page.querySelector('#dossier-contract')).not.toBeNull();
-    expect(page.textContent).toContain('CLIENT : En attente');
+    const clientStep = Array.from(page.querySelectorAll('c360-signature-stepper li')).find(li => li.textContent?.includes('Client'));
+    expect(clientStep?.textContent).toContain('En attente');
     expect(page.querySelector('c360-dossier-detail-sections button[role="tab"][aria-selected="true"]')?.textContent).toContain('Contrat / signatures');
     expect((page.querySelector('.heading a') as HTMLAnchorElement).getAttribute('href')).toBe('/analyses/decisions');
   });

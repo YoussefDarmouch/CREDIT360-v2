@@ -63,6 +63,7 @@ public class CreditApplicationEntity {
         this.monthlyCharges = charges; this.updatedAt = now;
     }
     public void submit(OffsetDateTime now) { this.statusCode = "EN_ANALYSE"; this.updatedAt = now; }
+    public void cancel(OffsetDateTime now) { this.statusCode = "ANNULE"; this.updatedAt = now; }
     public void assignAnalyst(Long analystUserId, OffsetDateTime now) {
         this.assignedAnalystUserId = analystUserId; this.statusCode = "EN_COURS"; this.updatedAt = now;
     }

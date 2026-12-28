@@ -17,6 +17,7 @@ import ma.credit360.modules.dossier.application.WorkflowNotificationService;
 import ma.credit360.modules.credit.application.CreditLifecycleService;
 import ma.credit360.modules.credit.application.PostDisbursementService;
 import ma.credit360.modules.credit.application.GuaranteeService;
+import ma.credit360.modules.report.application.ReportExportService;
 import ma.credit360.modules.admin.application.AdminService;
 import ma.credit360.modules.admin.application.CreditCatalogService;
 import ma.credit360.modules.admin.application.UserPermissionService;
@@ -25,6 +26,7 @@ import ma.credit360.modules.admin.api.dto.AdminDashboardDto;
 import ma.credit360.modules.auth.infrastructure.security.DatabaseJwtAuthenticationConverter;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -77,6 +79,9 @@ class SecurityConfigTest {
 
     @MockBean
     private GuaranteeService guaranteeService;
+
+    @MockitoBean
+    private ReportExportService reportExportService;
 
     @Autowired
     private MockMvc mockMvc;

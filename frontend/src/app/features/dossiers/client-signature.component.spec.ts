@@ -24,15 +24,36 @@ describe('ClientSignatureComponent', () => {
   });
   afterEach(() => http.verify());
 
-  it('posts the challenge code and renders the API confirmation', () => {
+  it('renders 6 OTP boxes, submits the challenge code, and shows success state', () => {
     fixture.detectChanges();
-    const input = fixture.nativeElement.querySelector('input') as HTMLInputElement;
-    input.value = '123456'; input.dispatchEvent(new Event('input')); fixture.detectChanges();
-    (fixture.nativeElement.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    const inputs = Array.from(fixture.nativeElement.querySelectorAll('c360-otp-input input')) as HTMLInputElement[];
+    expect(inputs.length).toBe(6);
+    '123456'.split('').forEach((digit, idx) => {
+      inputs[idx].value = digit;
+      inputs[idx].dispatchEvent(new Event('input'));
+    });
+    fixture.detectChanges();
+
     const request = http.expectOne('http://localhost:8080/api/v1/signatures/client/confirm');
     expect(request.request.body).toEqual({ challengeId: '7a0c07b3-89b0-4b79-b9d0-3dd7dcb2c001', code: '123456' });
     request.flush({ confirmed: true, allSigned: true, errorCode: null });
     fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Signature confirmée avec succès');
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Les trois signatures sont réunies');
+  });
+
+  it('displays an expired code error message when API returns OTP_EXPIRED', () => {
+    fixture.detectChanges();
+    const inputs = Array.from(fixture.nativeElement.querySelectorAll('c360-otp-input input')) as HTMLInputElement[];
+    '654321'.split('').forEach((digit, idx) => {
+      inputs[idx].value = digit;
+      inputs[idx].dispatchEvent(new Event('input'));
+    });
+    fixture.detectChanges();
+
+    const request = http.expectOne('http://localhost:8080/api/v1/signatures/client/confirm');
+    request.flush({ confirmed: false, allSigned: false, errorCode: 'OTP_EXPIRED' });
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Code expiré');
   });
 });

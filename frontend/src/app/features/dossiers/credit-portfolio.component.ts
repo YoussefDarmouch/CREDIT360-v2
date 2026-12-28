@@ -6,6 +6,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { ToastComponent } from '../../shared/ui/ui-primitives.component';
 import { ModalFormComponent, ConfirmDialogComponent } from '../../shared/ui/ui-dialog.component';
 import { CreditLifecycleApiService, CreditRecord, InstallmentRecord } from '../../core/services/credit-lifecycle-api.service';
+import { DossierApiService } from '../../core/services/dossier-api.service';
 
 @Component({
   selector: 'c360-credit-portfolio',
@@ -18,6 +19,12 @@ import { CreditLifecycleApiService, CreditRecord, InstallmentRecord } from '../.
         <h1>Crédits mis en place</h1>
         <p>Consultation des crédits et de leurs échéanciers prévisionnels.</p>
       </div>
+      @if (auth.hasPermission('UC-061')) {
+        <div class="actions">
+          <button type="button" class="secondary" [disabled]="exporting" (click)="exportCredits('xlsx')">{{ exporting ? 'Export…' : 'Exporter Excel' }}</button>
+          <button type="button" class="secondary" [disabled]="exporting" (click)="exportCredits('csv')">{{ exporting ? 'Export…' : 'Exporter CSV' }}</button>
+        </div>
+      }
     </section>
 
     @if (error) { <div class="notice error" role="alert">{{ error }}</div> }
@@ -211,7 +218,7 @@ import { CreditLifecycleApiService, CreditRecord, InstallmentRecord } from '../.
   `,
   styles: [`
     :host{display:block}
-    .heading{margin-bottom:1.2rem}
+    .heading{margin-bottom:1.2rem;display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;flex-wrap:wrap}
     .heading h1{margin:.35rem 0;color:var(--text-primary);font-size:clamp(1.5rem,2.2vw,1.9rem);letter-spacing:-.035em}
     .heading p:last-child{margin:.4rem 0 0;color:var(--text-secondary);font-size:.86rem}
     .eyebrow{margin:0;color:var(--primary-text);font-size:.63rem;font-weight:700;letter-spacing:.1em}
@@ -285,7 +292,9 @@ import { CreditLifecycleApiService, CreditRecord, InstallmentRecord } from '../.
 })
 export class CreditPortfolioComponent implements OnInit {
   private readonly api = inject(CreditLifecycleApiService);
+  private readonly dossierApi = inject(DossierApiService);
   readonly auth = inject(AuthService);
+  exporting = false;
   get isResponsibleOrAdmin(): boolean { return ['responsable', 'administrateur'].includes(this.auth.user?.role ?? ''); }
   credits: CreditRecord[] = []; loading = false; scheduleLoading = false; error = '';
   selected: CreditRecord | null = null; schedule: InstallmentRecord[] = [];
@@ -320,6 +329,24 @@ export class CreditPortfolioComponent implements OnInit {
   }
   closeCredit(credit: CreditRecord): void { if (!this.isResponsibleOrAdmin || !this.auth.hasPermission('UC-041') || !this.canClose(credit) || this.closingCredit) return; this.creditToClose = credit; this.closeConfirmationOpen = true; }
   confirmCloseCredit(): void { const credit = this.creditToClose; if (!credit || !this.closeConfirmationOpen || !this.isResponsibleOrAdmin || !this.auth.hasPermission('UC-041') || !this.canClose(credit) || this.closingCredit) return; this.closingCredit = true; this.api.closeCredit(credit.reference).subscribe({ next: () => { this.closingCredit = false; this.closeConfirmationOpen = false; this.creditToClose = null; this.successMessage = 'Crédit clôturé.'; this.load(); }, error: e => { this.closingCredit = false; this.error = this.messageFor(e); } }); }
+  exportCredits(format: 'csv' | 'xlsx' = 'csv'): void {
+    if (!this.auth.hasPermission('UC-061') || this.exporting) return;
+    this.exporting = true;
+    this.error = '';
+    this.dossierApi.exportReport('credits', '', '', format).subscribe({
+      next: blob => {
+        this.exporting = false;
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = `rapport-credits.${format}`;
+        anchor.click();
+        URL.revokeObjectURL(url);
+        this.successMessage = format === 'xlsx' ? 'Export Excel des crédits généré.' : 'Export CSV des crédits généré.';
+      },
+      error: e => { this.exporting = false; this.error = this.message(e); },
+    });
+  }
   private messageFor(error: unknown): string { return error instanceof HttpErrorResponse && typeof error.error?.message === 'string' ? error.error.message : 'L’opération sur le crédit a échoué.'; }
   private message(error: unknown): string { return error instanceof HttpErrorResponse && typeof error.error?.message === 'string' ? error.error.message : 'Les informations des crédits ne sont pas disponibles.'; }
 }

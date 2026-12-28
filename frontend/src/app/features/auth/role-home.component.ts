@@ -12,8 +12,8 @@ import { AuthService } from '../../core/auth/auth.service';
     </section>
   `,
   styles: [`
-    .welcome-panel{padding:clamp(1.25rem,3vw,2rem);border:1px solid var(--color-border);border-radius:.9rem;background:var(--color-surface);box-shadow:0 8px 26px #10203f0d}
-    .eyebrow{margin:0;color:var(--color-primary);font-size:.7rem;font-weight:800;letter-spacing:.1em}.welcome-panel h1{margin:.5rem 0;color:var(--color-navy);font-size:clamp(1.5rem,3vw,2rem)}.intro{margin:.4rem 0 0;color:var(--color-secondary)}
+    .welcome-panel{padding:clamp(1.25rem,3vw,2rem);border:1px solid var(--border-default);border-radius:var(--radius-lg);background:var(--bg-surface);box-shadow:var(--shadow-sm)}
+    .eyebrow{margin:0;color:var(--primary-text);font-size:.7rem;font-weight:800;letter-spacing:.1em}.welcome-panel h1{margin:.5rem 0;color:var(--text-primary);font-size:clamp(1.5rem,3vw,2rem)}.intro{margin:.4rem 0 0;color:var(--text-secondary)}
   `],
 })
 export class RoleHomeComponent {

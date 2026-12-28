@@ -1,4 +1,12 @@
-﻿# État de développement — CRÉDIT 360° V2
+# État de développement — CRÉDIT 360° V2
+
+## Complétion fonctionnelle finale — UC-061, UC-022, UC-019 et statut UC-031/UC-032 (23 décembre 2026)
+
+- **UC-061 (Export rapports)** : Implémentation backend (`ReportController`, `ReportExportService` sur `GET /api/v1/rapports/export?type=dossiers|credits&format=csv`) avec contrôle `@PreAuthorize` (`UC-061`), filtrage strict par périmètre (`CONSEILLER` limité à ses données, autres rôles habilités sur le périmètre métier), échappement anti-injection CSV et journalisation d'audit (`REPORT_EXPORTED`). Boutons `Exporter CSV` ajoutés sur `/dossiers` et `/credits`.
+- **UC-022 (Libérer dossier)** : Bouton `Libérer le dossier` ajouté dans `AnalysisWorkspaceComponent` pour les dossiers `EN_COURS` avec `c360-confirm-dialog`, toast de succès et rechargement du dossier.
+- **UC-019 (Annuler brouillon)** : Implémentation backend (`POST /api/v1/dossiers/{reference}/annuler`, `CancelApplicationRequest`, `DossierService.cancel`) réservée aux brouillons `A_COMPLETER` avec motif obligatoire, `If-Match`, historique `APPLICATION_CANCELLED` et audit ; bouton `Annuler le brouillon` et modal dédiés dans `DossiersPageComponent`.
+- **UC-031 & UC-032 (Ajournement)** : Toujours bloqués sur la décision ouverte **D-03** (`docs/01-vision-regles.md`) ; aucune règle d'ajournement inventée ; `UC-032` reste inactive dans `V009`.
+- **Tests SQL Server** : Non exécutés dans cette session (`CREDIT360_TEST_*` absentes du shell agent) ; à exécuter exclusivement sur `credit360_test` après `Set-Credit360Environment.ps1`.
 
 ## Refonte frontend — Modern Banking Workspace UI-18 (18 décembre 2026)
 

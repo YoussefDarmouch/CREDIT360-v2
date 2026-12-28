@@ -4,6 +4,7 @@ import java.net.URI;
 import ma.credit360.modules.dossier.api.dto.ApplicationDto;
 import ma.credit360.modules.dossier.api.dto.ApplicationSummaryDto;
 import ma.credit360.modules.dossier.api.dto.CreateApplicationRequest;
+import ma.credit360.modules.dossier.api.dto.CancelApplicationRequest;
 import ma.credit360.modules.dossier.api.dto.ComplementResponseRequest;
 import ma.credit360.modules.dossier.api.dto.UpdateApplicationRequest;
 import ma.credit360.modules.dossier.application.DossierService;
@@ -105,6 +106,15 @@ public class DossierController {
     public ResponseEntity<ApplicationDto> submit(@AuthenticationPrincipal Jwt jwt, Authentication auth,
             @PathVariable String reference, @RequestHeader(HttpHeaders.IF_MATCH) String ifMatch) {
         ApplicationDto result = dossiers.submit(userId(jwt), advisorScope(auth), reference, ifMatch);
+        return ResponseEntity.ok().eTag(quoted(result.version())).body(result);
+    }
+
+    @PostMapping("/{reference}/annuler")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('CONSEILLER','RESPONSABLE','ADMINISTRATEUR') and hasAuthority('UC-019')")
+    public ResponseEntity<ApplicationDto> cancel(@AuthenticationPrincipal Jwt jwt, Authentication auth,
+            @PathVariable String reference, @RequestHeader(HttpHeaders.IF_MATCH) String ifMatch,
+            @Valid @RequestBody CancelApplicationRequest request) {
+        ApplicationDto result = dossiers.cancel(userId(jwt), advisorScope(auth), reference, ifMatch, request.reason());
         return ResponseEntity.ok().eTag(quoted(result.version())).body(result);
     }
 
