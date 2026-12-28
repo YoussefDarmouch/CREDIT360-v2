@@ -13,7 +13,7 @@ import { OtpInputComponent, SignatureStepItem, SignatureStepperComponent } from 
       <div class="ambient-glow" aria-hidden="true"></div>
       <section class="signature-card" aria-labelledby="sig-title">
         <header class="card-top">
-          <a class="brand" routerLink="/login">
+          <a class="brand" routerLink="/">
             <span class="brand-mark">360°</span>
             <span>CRÉDIT 360°</span>
           </a>
@@ -73,7 +73,7 @@ import { OtpInputComponent, SignatureStepItem, SignatureStepperComponent } from 
           <section class="success-banner" role="status" aria-live="polite">
             <strong>Signature confirmée avec succès</strong>
             <p>{{ successDetail }}</p>
-            <a class="secondary-link" routerLink="/login">Retour à l’accueil CRÉDIT 360°</a>
+            <a class="secondary-link" routerLink="/">Retour à l’accueil CRÉDIT 360°</a>
           </section>
         } @else {
           @if (error) {

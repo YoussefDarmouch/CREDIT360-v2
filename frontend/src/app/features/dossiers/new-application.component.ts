@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ClientApiService, ClientRecord } from '../../core/services/client-api.service';
 import { DossierApiService } from '../../core/services/dossier-api.service';
 import { CreditProduct, SimulationApiService, SimulationRecord } from '../../core/services/simulation-api.service';
@@ -40,19 +40,22 @@ import { CreditProduct, SimulationApiService, SimulationRecord } from '../../cor
     }
   `,
   styles: [`
-    :host{display:block}.heading{margin-bottom:1rem}.heading h1{margin:.3rem 0;color:var(--text-primary)}.heading p:last-child{margin:0;color:var(--text-secondary)}.eyebrow{margin:0;color:var(--primary-text);font-size:.7rem;font-weight:700;letter-spacing:.1em}.panel{padding:clamp(1rem,2vw,1.5rem);border:1px solid var(--border-default);border-radius:var(--radius-lg);background:var(--bg-surface);box-shadow:var(--shadow-sm)}.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:1rem}.form-grid label,.guarantee-row label{display:grid;gap:.4rem;color:var(--text-secondary);font-size:.84rem;font-weight:600}.form-grid select,.guarantee-row select,.guarantee-row input{min-height:2.55rem;padding:.5rem;border:1px solid var(--border-default);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--text-primary);font:inherit}.form-grid small{font-weight:400;color:var(--text-muted)}.summary{display:flex;flex-wrap:wrap;gap:.55rem 1rem;margin-top:1.2rem;padding:1rem;border-radius:var(--radius-md);background:var(--bg-surface-subtle);color:var(--text-secondary);font-size:.82rem}.summary strong{width:100%;color:var(--text-primary)}.guarantees{margin-top:1.2rem;padding:1rem;border:1px solid var(--border-default);border-radius:var(--radius-md)}.guarantees h2{margin:0;color:var(--text-primary);font-size:1rem}.guarantees p{margin:.3rem 0 .8rem;color:var(--text-secondary);font-size:.8rem}.guarantee-row{display:grid;grid-template-columns:minmax(10rem,.7fr) minmax(14rem,1.5fr) auto;gap:.8rem;align-items:end;margin:.7rem 0}.actions{display:flex;justify-content:flex-end;gap:.6rem;margin-top:1.2rem}.primary,.secondary{padding:.6rem .95rem;border-radius:var(--radius-sm);font:inherit;font-weight:600;text-decoration:none;cursor:pointer}.primary{border:1px solid var(--primary);background:var(--primary);color:var(--text-on-primary)}.primary:hover:not(:disabled){background:var(--primary-hover)}.primary:disabled{opacity:.55}.secondary{border:1px solid var(--border-default);background:var(--bg-surface);color:var(--text-primary)}.secondary:hover:not(:disabled){border-color:var(--border-strong);background:var(--bg-surface-subtle)}.notice{padding:.8rem;border-radius:var(--radius-sm);margin-bottom:1rem}.notice.error{background:var(--danger-soft);color:var(--danger)}.state{text-align:center;color:var(--text-muted);padding:1.3rem}@media(max-width:650px){.guarantee-row{grid-template-columns:1fr}}
+    :host{display:block}.heading{margin-bottom:1rem}.heading h1{margin:.3rem 0;color:var(--text-primary)}.heading p:last-child{margin:0;color:var(--text-secondary)}.eyebrow{margin:0;color:var(--primary-text);font-size:.7rem;font-weight:700;letter-spacing:.1em}.panel{padding:clamp(1rem,2vw,1.5rem);border:1px solid var(--border-default);border-radius:var(--radius-lg);background:var(--bg-surface);box-shadow:var(--shadow-sm)}.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:1rem}.form-grid label,.guarantee-row label{display:grid;min-width:0;gap:.4rem;color:var(--text-secondary);font-size:.84rem;font-weight:600}.form-grid select,.guarantee-row select,.guarantee-row input{width:100%;min-width:0;max-width:100%;min-height:2.55rem;padding:.5rem;border:1px solid var(--border-default);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--text-primary);font:inherit}.form-grid small{font-weight:400;color:var(--text-muted)}.summary{display:flex;flex-wrap:wrap;gap:.55rem 1rem;margin-top:1.2rem;padding:1rem;border-radius:var(--radius-md);background:var(--bg-surface-subtle);color:var(--text-secondary);font-size:.82rem}.summary strong{width:100%;color:var(--text-primary)}.guarantees{margin-top:1.2rem;padding:1rem;border:1px solid var(--border-default);border-radius:var(--radius-md)}.guarantees h2{margin:0;color:var(--text-primary);font-size:1rem}.guarantees p{margin:.3rem 0 .8rem;color:var(--text-secondary);font-size:.8rem}.guarantee-row{display:grid;grid-template-columns:minmax(10rem,.7fr) minmax(14rem,1.5fr) auto;gap:.8rem;align-items:end;margin:.7rem 0}.actions{display:flex;justify-content:flex-end;gap:.6rem;margin-top:1.2rem}.primary,.secondary{padding:.6rem .95rem;border-radius:var(--radius-sm);font:inherit;font-weight:600;text-decoration:none;cursor:pointer}.primary{border:1px solid var(--primary);background:var(--primary);color:var(--text-on-primary)}.primary:hover:not(:disabled){background:var(--primary-hover)}.primary:disabled{opacity:.55}.secondary{border:1px solid var(--border-default);background:var(--bg-surface);color:var(--text-primary)}.secondary:hover:not(:disabled){border-color:var(--border-strong);background:var(--bg-surface-subtle)}.notice{padding:.8rem;border-radius:var(--radius-sm);margin-bottom:1rem}.notice.error{background:var(--danger-soft);color:var(--danger)}.state{text-align:center;color:var(--text-muted);padding:1.3rem}@media(max-width:650px){.guarantee-row{grid-template-columns:1fr}}
   `],
 })
 export class NewApplicationComponent implements OnInit {
   private readonly clientsApi = inject(ClientApiService);
   private readonly simulationsApi = inject(SimulationApiService);
   private readonly dossiersApi = inject(DossierApiService);
+  private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   clients: ClientRecord[] = [];
   products: CreditProduct[] = [];
   simulations: SimulationRecord[] = [];
   clientId: number | null = null;
   simulationId: number | null = null;
+  private preselectedClientId: number | null = null;
+  private preselectedSimulationId: number | null = null;
   loading = true;
   saving = false;
   error = '';
@@ -70,11 +73,38 @@ export class NewApplicationComponent implements OnInit {
   get canCreate(): boolean { return this.clientId !== null && this.selectedSimulation !== undefined; }
 
   ngOnInit(): void {
+    const qp = this.route.snapshot.queryParamMap;
+    const simParam = Number(qp.get('simulationId'));
+    const clientParam = Number(qp.get('clientId'));
+    this.preselectedSimulationId = Number.isSafeInteger(simParam) && simParam > 0 ? simParam : null;
+    this.preselectedClientId = Number.isSafeInteger(clientParam) && clientParam > 0 ? clientParam : null;
+
     let remaining = 3;
-    const done = (): void => { remaining--; if (remaining === 0) this.loading = false; };
+    const done = (): void => {
+      remaining--;
+      if (remaining === 0) {
+        this.loading = false;
+        this.applyPreselection();
+      }
+    };
     this.clientsApi.search('', 0, 100).subscribe({ next: page => { this.clients = page.content; done(); }, error: err => { this.error = this.message(err, 'Les clients accessibles n’ont pas pu être chargés.'); done(); } });
     this.simulationsApi.activeProducts().subscribe({ next: items => { this.products = items.filter(item => item.active); done(); }, error: err => { this.error = this.message(err, 'Le catalogue des produits actifs n’a pas pu être chargé.'); done(); } });
     this.simulationsApi.history(0, 100).subscribe({ next: page => { this.simulations = page.content; done(); }, error: err => { this.error = this.message(err, 'Les simulations enregistrées n’ont pas pu être chargées.'); done(); } });
+  }
+
+  private applyPreselection(): void {
+    if (this.preselectedClientId !== null && this.clients.some(c => c.id === this.preselectedClientId)) {
+      this.clientId = this.preselectedClientId;
+    }
+    if (this.preselectedSimulationId !== null) {
+      const sim = this.simulations.find(s => s.id === this.preselectedSimulationId);
+      if (sim && this.clientId === null && sim.clientId !== null && this.clients.some(c => c.id === sim.clientId)) {
+        this.clientId = sim.clientId;
+      }
+      if (sim && this.compatibleSimulations.some(s => s.id === sim.id)) {
+        this.simulationId = sim.id;
+      }
+    }
   }
   create(): void {
     if (!this.canCreate || this.clientId === null || this.simulationId === null || this.guarantees.some(g=>!g.designation.trim())) return;

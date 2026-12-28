@@ -1,6 +1,10 @@
 spring:
   application:
     name: credit360-backend
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../.env[.properties]
   profiles:
     default: dev
   datasource:
@@ -16,9 +20,6 @@ spring:
     enabled: true
     locations: classpath:db/migration
     validate-on-migrate: true
-    url: ${CREDIT360_FLYWAY_DB_URL}
-    user: ${CREDIT360_FLYWAY_DB_USERNAME}
-    password: ${CREDIT360_FLYWAY_DB_PASSWORD}
   mail:
     host: ${CREDIT360_SMTP_HOST:localhost}
     port: ${CREDIT360_SMTP_PORT:1025}

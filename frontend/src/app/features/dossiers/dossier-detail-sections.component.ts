@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
 
 export interface DossierDetailSection {
   readonly id: string;
@@ -23,8 +23,15 @@ export interface DossierDetailSection {
     button:hover,button:focus-visible,button.active{border-color:var(--primary);background:var(--primary-soft);color:var(--primary-text);outline:none}
   `],
 })
-export class DossierDetailSectionsComponent {
+export class DossierDetailSectionsComponent implements OnChanges {
   @Input() sections: readonly DossierDetailSection[] = [];
   @Input() activeId = '';
   @Output() readonly activeIdChange = new EventEmitter<string>();
+
+  ngOnChanges(): void {
+    if (this.sections.length > 0 && !this.sections.some(s => s.id === this.activeId)) {
+      const fallbackId = this.sections[0].id;
+      Promise.resolve().then(() => this.activeIdChange.emit(fallbackId));
+    }
+  }
 }

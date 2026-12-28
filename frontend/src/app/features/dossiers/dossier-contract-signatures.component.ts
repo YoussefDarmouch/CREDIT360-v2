@@ -2,17 +2,16 @@ import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { ContractRecord, CreditLifecycleApiService, OtpChallenge, SignatureStatus } from '../../core/services/credit-lifecycle-api.service';
-import { ConfirmDialogComponent } from '../../shared/ui/ui-dialog.component';
+import { ConfirmDialogComponent, ModalFormComponent } from '../../shared/ui/ui-dialog.component';
 import { OtpInputComponent, SignatureStepItem, SignatureStepperComponent } from '../../shared/ui/ui-otp-input.component';
 import { ToastComponent } from '../../shared/ui/ui-primitives.component';
 
 @Component({
   selector: 'c360-dossier-contract-signatures',
   standalone: true,
-  imports: [DecimalPipe, FormsModule, RouterLink, ToastComponent, ConfirmDialogComponent, OtpInputComponent, SignatureStepperComponent],
+  imports: [DecimalPipe, FormsModule, ToastComponent, ConfirmDialogComponent, ModalFormComponent, OtpInputComponent, SignatureStepperComponent],
   template: `
     @if (available) {
       <section class="panel lifecycle" id="dossier-contract">
@@ -97,12 +96,21 @@ import { ToastComponent } from '../../shared/ui/ui-primitives.component';
                 </select>
               </label>
               <button class="secondary" type="button" [disabled]="busy || loading" (click)="issueOtp()">
-                {{ challenge ? 'Renvoyer le code' : 'Envoyer un code OTP' }}
+                {{ challenge && challengeSigner === signerType ? 'Renvoyer / Rouvrir' : 'Envoyer un code OTP' }}
               </button>
             </div>
+          </div>
 
-            @if (challenge) {
-              <section class="otp-card" aria-labelledby="staff-otp-title">
+          <c360-modal-form
+            [open]="otpModalOpen && !!challenge"
+            [title]="challengeSigner === 'CLIENT' ? 'Lien de signature client' : 'Signature électronique sécurisée'"
+            [eyebrow]="challengeSigner === 'CLIENT' ? 'SIGNATURE CLIENT' : 'VÉRIFICATION OTP'"
+            [busy]="busy"
+            size="md"
+            (dismiss)="closeOtpModal()"
+          >
+            <div modal-body class="otp-modal-body">
+              @if (challenge) {
                 <div class="otp-hero">
                   <div class="shield-badge" aria-hidden="true">
                     <svg viewBox="0 0 64 64">
@@ -112,8 +120,8 @@ import { ToastComponent } from '../../shared/ui/ui-primitives.component';
                     </svg>
                   </div>
                   <div>
-                    <h3 id="staff-otp-title">Signature électronique sécurisée</h3>
-                    <p>Confirmez votre identité pour signer votre contrat de crédit.</p>
+                    <h3>{{ challengeSigner === 'CLIENT' ? 'Partagez le lien de signature' : 'Confirmez votre identité' }}</h3>
+                    <p>{{ challengeSigner === 'CLIENT' ? 'Le client signe depuis sa page dédiée sans interrompre votre dossier.' : 'Saisissez le code à 6 chiffres pour signer le contrat.' }}</p>
                   </div>
                 </div>
 
@@ -130,9 +138,8 @@ import { ToastComponent } from '../../shared/ui/ui-primitives.component';
 
                 @if (challenge.deliveryMode === 'LOCAL_OUTBOX') {
                   <p class="notice success">
-                    Code déposé dans la boîte locale sécurisée. Récupération unique avec
-                    <code>.\infrastructure\sqlserver\Get-Credit360DemoOtp.ps1 -ChallengeId {{ challenge.challengeId }}</code>.
-                    Le code n’est jamais renvoyé par l’API.
+                    Code déposé dans la boîte locale sécurisée. Récupération unique :
+                    <code>.\infrastructure\sqlserver\Get-Credit360DemoOtp.ps1 -ChallengeId {{ challenge.challengeId }}</code>
                   </p>
                 }
 
@@ -140,24 +147,12 @@ import { ToastComponent } from '../../shared/ui/ui-primitives.component';
                   <p class="hint">
                     {{ challenge.deliveryMode === 'EMAIL'
                       ? 'Le client confirme depuis le lien envoyé à son adresse de contact.'
-                      : 'En mode local, transmettez au client son lien de signature et le code récupéré dans la boîte locale.' }}
+                      : 'En mode local, ouvrez le lien dans un nouvel onglet ou copiez-le pour tester sans quitter ce dossier.' }}
                   </p>
-                  <div class="otp-actions">
-                    <a
-                      class="primary"
-                      [routerLink]="'/signature/client'"
-                      [queryParams]="{
-                        challengeId: challenge.challengeId,
-                        ref: reference,
-                        client: clientName || undefined,
-                        amount: amount !== null ? (amount + ' MAD') : undefined,
-                        duration: durationMonths !== null ? (durationMonths + ' mois') : undefined
-                      }"
-                    >
-                      Ouvrir la page de signature client
-                    </a>
-                    <button class="secondary" type="button" [disabled]="busy || remainingSeconds > 0" (click)="issueOtp()">
-                      {{ remainingSeconds > 0 ? 'Renvoyer le code (' + formattedCountdown + ')' : 'Renvoyer le code' }}
+                  <div class="link-box">
+                    <code>{{ clientSignatureUrl }}</code>
+                    <button class="secondary" type="button" (click)="copyClientLink()">
+                      {{ linkCopied ? 'Lien copié' : 'Copier le lien' }}
                     </button>
                   </div>
                 } @else if (auth.hasPermission('UC-036')) {
@@ -174,18 +169,26 @@ import { ToastComponent } from '../../shared/ui/ui-primitives.component';
                       (completed)="confirmOtp()"
                     />
                   </div>
-                  <div class="otp-actions">
-                    <button class="primary" type="button" [disabled]="busy || otpCode.length !== 6 || remainingSeconds === 0" (click)="confirmOtp()">
-                      {{ busy ? 'Vérification…' : 'Confirmer la signature' }}
-                    </button>
-                    <button class="secondary" type="button" [disabled]="busy || remainingSeconds > 0" (click)="issueOtp()">
-                      {{ remainingSeconds > 0 ? 'Renvoyer le code (' + formattedCountdown + ')' : 'Renvoyer le code' }}
-                    </button>
-                  </div>
                 }
-              </section>
-            }
-          </div>
+              }
+            </div>
+
+            <div modal-actions>
+              <button type="button" [disabled]="busy" (click)="closeOtpModal()">Fermer</button>
+              <button type="button" [disabled]="busy || remainingSeconds > 0" (click)="issueOtp()">
+                {{ remainingSeconds > 0 ? 'Renvoyer (' + formattedCountdown + ')' : 'Renvoyer le code' }}
+              </button>
+              @if (challengeSigner === 'CLIENT') {
+                <a class="primary" [href]="clientSignatureUrl" target="_blank" rel="noopener noreferrer">
+                  Ouvrir dans un nouvel onglet
+                </a>
+              } @else if (auth.hasPermission('UC-036')) {
+                <button class="primary" type="button" [disabled]="busy || otpCode.length !== 6 || remainingSeconds === 0" (click)="confirmOtp()">
+                  {{ busy ? 'Vérification…' : 'Confirmer la signature' }}
+                </button>
+              }
+            </div>
+          </c360-modal-form>
         }
 
         @if (!loading && !existingContract && !contract && status === 'ACCEPTE') {
@@ -220,6 +223,9 @@ import { ToastComponent } from '../../shared/ui/ui-primitives.component';
     .signer-bar label { display: grid; gap: 0.35rem; color: var(--text-secondary); font-size: 0.82rem; font-weight: 600; min-width: 14rem; }
     .signer-bar select { min-height: 2.55rem; padding: 0.45rem 0.7rem; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); font: inherit; }
     .otp-card { display: grid; gap: 1rem; padding: 1.25rem; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: linear-gradient(180deg, var(--bg-surface) 0%, var(--bg-surface-subtle) 100%); box-shadow: var(--shadow-sm); }
+    .otp-modal-body { display: grid; gap: 1rem; }
+    .link-box { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.65rem 0.85rem; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface-subtle); }
+    .link-box code { font-size: 0.78rem; color: var(--text-primary); overflow-wrap: anywhere; }
     .otp-hero { display: flex; align-items: center; gap: 0.9rem; }
     .shield-badge { width: 3.2rem; height: 3.2rem; flex: 0 0 3.2rem; }
     .shield-badge svg { width: 100%; height: 100%; }
@@ -278,6 +284,8 @@ export class DossierContractSignaturesComponent implements OnChanges, OnDestroy 
   error = '';
   message = '';
   lastSuccessMessage = '';
+  otpModalOpen = false;
+  linkCopied = false;
   revisionConfirmationOpen = false;
   remainingSeconds = 0;
   private countdownTimer: ReturnType<typeof setInterval> | null = null;
@@ -398,14 +406,39 @@ export class DossierContractSignaturesComponent implements OnChanges, OnDestroy 
     });
   }
 
+  get clientSignatureUrl(): string {
+    if (!this.challenge) return '';
+    const params = new URLSearchParams({ challengeId: this.challenge.challengeId, ref: this.reference });
+    if (this.clientName) params.set('client', this.clientName);
+    if (this.amount !== null) params.set('amount', `${this.amount} MAD`);
+    if (this.durationMonths !== null) params.set('duration', `${this.durationMonths} mois`);
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    return `${origin}/signature/client?${params.toString()}`;
+  }
+
+  closeOtpModal(): void {
+    if (this.busy) return;
+    this.otpModalOpen = false;
+    this.linkCopied = false;
+  }
+
+  copyClientLink(): void {
+    if (!this.clientSignatureUrl || typeof navigator === 'undefined' || !navigator.clipboard) return;
+    navigator.clipboard.writeText(this.clientSignatureUrl).then(() => {
+      this.linkCopied = true;
+      setTimeout(() => { this.linkCopied = false; }, 2500);
+    });
+  }
+
   issueOtp(): void {
     if (this.status !== 'ACCEPTE' || !this.canIssueOtp) return;
-    this.busy = true; this.error = ''; this.otpError = ''; this.message = ''; this.lastSuccessMessage = '';
+    this.busy = true; this.error = ''; this.otpError = ''; this.message = ''; this.lastSuccessMessage = ''; this.linkCopied = false;
     this.api.issueOtp(this.reference, this.signerType).subscribe({
       next: value => {
         this.challenge = value;
         this.challengeSigner = this.signerType;
         this.otpCode = '';
+        this.otpModalOpen = true;
         this.busy = false;
         this.startCountdown(value.expiresAt);
         this.message = 'Le challenge a été créé. Le code n’est jamais enregistré en clair.';
@@ -432,6 +465,7 @@ export class DossierContractSignaturesComponent implements OnChanges, OnDestroy 
           return;
         }
         this.stopCountdown();
+        this.otpModalOpen = false;
         this.challenge = null;
         this.otpCode = '';
         this.lastSuccessMessage = result.allSigned

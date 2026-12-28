@@ -145,6 +145,8 @@ public class DossierService {
                 simulation.getMonthlyCharges(), product.getLabel(), product.getFamilyCode(), product.getAnnualRate(),
                 product.getMinAmount(), product.getMaxAmount(), product.getMinDurationMonths(),
                 product.getMaxDurationMonths(), product.getVersion(), now));
+        application.assignReference(String.format("D-%d-%06d", now.getYear(), application.getId()));
+        applications.saveAndFlush(application);
         if (!request.guarantees().isEmpty()) guarantees.proposeAtCreation(actorId, application.getId(), request.guarantees());
         List<ApplicationRequirementEntity> snapshots = documentCatalog
                 .findByProductCodeAndActiveTrueOrderByDisplayOrderAscIdAsc(productCode).stream()

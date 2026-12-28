@@ -78,6 +78,7 @@ public class CreditApplicationEntity {
     public void touch(OffsetDateTime now) { this.updatedAt = now; }
     public Long getId() { return id; }
     public String getReference() { return reference; }
+    public void assignReference(String reference) { this.reference = reference; }
     public Long getClientId() { return clientId; }
     public String getProductCode() { return productCode; }
     public Long getCreatedByUserId() { return createdByUserId; }

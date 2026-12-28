@@ -111,7 +111,7 @@ describe('ImpayesWorkspaceComponent', () => {
     const item = fixture.componentInstance.delinquencies[0];
     fixture.componentInstance.openDetail(item);
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Informations générales');
+    expect(fixture.nativeElement.textContent).toContain('Informations');
     expect(fixture.nativeElement.textContent).toContain('Historique');
 
     fixture.componentInstance.openActionModal(item);

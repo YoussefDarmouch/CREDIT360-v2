@@ -39,16 +39,15 @@ type AgeFilter = '' | 'LT30' | 'GE30' | 'GE60' | 'GE90';
       <c360-toast [message]="successMessage" tone="success" (dismiss)="successMessage = ''" />
     }
 
-    @if (!selected) {
-      <c360-page-header
-        eyebrow="SUIVI APRÈS MISE EN PLACE"
-        title="Impayés et recouvrement"
-        description="Suivi des échéances en retard, indicateurs d’ancienneté et actions de recouvrement dans votre périmètre."
-      />
+    <c360-page-header
+      eyebrow="SUIVI APRÈS MISE EN PLACE"
+      title="Impayés et recouvrement"
+      description="Suivi des échéances en retard, indicateurs d’ancienneté et actions de recouvrement dans votre périmètre."
+    />
 
-      @if (error) {
-        <c360-error-state [message]="error" [retryable]="true" (retry)="load()" />
-      }
+    @if (error && !selected) {
+      <c360-error-state [message]="error" [retryable]="true" (retry)="load()" />
+    }
 
       <!-- KPI Summary -->
       <section class="kpi-grid" aria-label="Indicateurs des impayés">
@@ -183,102 +182,104 @@ type AgeFilter = '' | 'LT30' | 'GE30' | 'GE60' | 'GE90';
           }
         }
       </section>
-    } @else {
-      <!-- Detailed Delinquency View -->
-      <c360-page-header
-        [eyebrow]="'IMPAYÉ · ' + selected.creditReference"
-        [title]="selected.clientName"
-        [description]="'Dossier ' + selected.applicationReference + ' · Échéance N° ' + selected.installmentNumber + ' · ' + selected.daysLate + ' jour(s) de retard'"
-      >
-        <div page-actions class="detail-header-actions">
-          <button type="button" class="secondary" (click)="closeDetail()">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6M9 12h11" /></svg>
-            Retour à la liste
-          </button>
-          @if (canRecordAction(selected)) {
-            <button type="button" class="primary" (click)="openActionModal(selected)">
-              Enregistrer une action de recouvrement
-            </button>
+
+    <!-- Overdue Payment Details Modal -->
+    <c360-modal-form
+      [open]="!!selected"
+      [eyebrow]="'IMPAYÉ · ' + (selected?.creditReference ?? '')"
+      [title]="selected ? selected.clientName + ' — ' + statusLabel(selected.status) : ''"
+      size="xl"
+      (dismiss)="closeDetail()"
+    >
+      <div modal-body class="detail-modal-body">
+        @if (selected) {
+          @if (error) {
+            <c360-error-state [message]="error" />
           }
-        </div>
-      </c360-page-header>
 
-      @if (error) {
-        <c360-error-state [message]="error" />
-      }
-
-      <section class="panel detail-panel">
-        <c360-detail-tabs [tabs]="detailTabs" [activeId]="activeTab" (activeIdChange)="activeTab = $event" />
-
-        @if (activeTab === 'general') {
-          <dl class="detail-grid">
-            <div><dt>Référence crédit</dt><dd>{{ selected.creditReference }}</dd></div>
-            <div><dt>Dossier associé</dt><dd>{{ selected.applicationReference }}</dd></div>
-            <div><dt>Client</dt><dd>{{ selected.clientName }}</dd></div>
-            <div><dt>Niveau d’alerte</dt><dd>{{ selected.level }}</dd></div>
-            <div><dt>Statut</dt><dd><c360-status-badge [label]="statusLabel(selected.status)" [tone]="statusTone(selected)" /></dd></div>
-            <div><dt>Jours de retard</dt><dd>{{ selected.daysLate }} jour(s)</dd></div>
-          </dl>
-        }
-
-        @if (activeTab === 'installment') {
-          <dl class="detail-grid">
-            <div><dt>Échéance concernée</dt><dd>N° {{ selected.installmentNumber }}</dd></div>
-            <div><dt>Date d’échéance</dt><dd>{{ selected.dueDate | date:'longDate' }}</dd></div>
-            <div><dt>Principal restant</dt><dd>{{ selected.principalRemaining | number:'1.2-2' }} MAD</dd></div>
-            <div><dt>Intérêts restants</dt><dd>{{ selected.interestRemaining | number:'1.2-2' }} MAD</dd></div>
-            <div><dt>Montant restant total</dt><dd><strong>{{ totalRemaining(selected) | number:'1.2-2' }} MAD</strong></dd></div>
-          </dl>
-        }
-
-        @if (activeTab === 'actions') {
-          <div class="tab-actions-head">
-            <div>
-              <h3>Actions de recouvrement enregistrées</h3>
-              <p>Suivi des relances, mises en demeure et procédures engagées.</p>
-            </div>
-            @if (canRecordAction(selected)) {
-              <button type="button" class="primary" (click)="openActionModal(selected)">
-                Enregistrer une action de recouvrement
-              </button>
-            }
+          <div class="sticky-tabs-bar">
+            <c360-detail-tabs [tabs]="detailTabs" [activeId]="activeTab" (activeIdChange)="activeTab = $event" />
           </div>
-          @if (selected.actions.length === 0) {
-            <c360-empty-state title="Aucune action enregistrée" description="Aucune action de recouvrement n’a encore été saisie pour cette échéance." />
-          } @else {
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>Date</th><th>Type d’action</th><th>Motif</th><th>Document</th></tr></thead>
-                <tbody>
-                  @for (act of selected.actions; track act.id) {
-                    <tr>
-                      <td>{{ act.occurredAt | date:'medium' }}</td>
-                      <td><c360-status-badge [label]="actionTypeLabel(act.type ?? act.actionType ?? '')" tone="info" /></td>
-                      <td>{{ act.reason }}</td>
-                      <td>
-                        @if ((act.type ?? act.actionType) === 'MISE_EN_DEMEURE') {
-                          <button type="button" class="secondary small-btn" (click)="downloadActionDocument(act.id)">Télécharger</button>
-                        } @else {
-                          <span>—</span>
-                        }
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          }
-        }
 
-        @if (activeTab === 'history') {
-          @if (historyEvents.length === 0) {
-            <c360-empty-state title="Aucun événement" description="L’historique des actions de recouvrement apparaîtra ici." />
-          } @else {
-            <c360-history-timeline [events]="historyEvents" />
+          @if (activeTab === 'general') {
+            <dl class="detail-grid">
+              <div><dt>Référence crédit</dt><dd>{{ selected.creditReference }}</dd></div>
+              <div><dt>Dossier associé</dt><dd>{{ selected.applicationReference }}</dd></div>
+              <div><dt>Client</dt><dd>{{ selected.clientName }}</dd></div>
+              <div><dt>Niveau d’alerte</dt><dd>{{ selected.level }}</dd></div>
+              <div><dt>Statut</dt><dd><c360-status-badge [label]="statusLabel(selected.status)" [tone]="statusTone(selected)" /></dd></div>
+              <div><dt>Jours de retard</dt><dd>{{ selected.daysLate }} jour(s)</dd></div>
+            </dl>
+          }
+
+          @if (activeTab === 'installment') {
+            <dl class="detail-grid">
+              <div><dt>Échéance concernée</dt><dd>N° {{ selected.installmentNumber }}</dd></div>
+              <div><dt>Date d’échéance</dt><dd>{{ selected.dueDate | date:'longDate' }}</dd></div>
+              <div><dt>Principal restant</dt><dd>{{ selected.principalRemaining | number:'1.2-2' }} MAD</dd></div>
+              <div><dt>Intérêts restants</dt><dd>{{ selected.interestRemaining | number:'1.2-2' }} MAD</dd></div>
+              <div><dt>Montant restant total</dt><dd><strong>{{ totalRemaining(selected) | number:'1.2-2' }} MAD</strong></dd></div>
+            </dl>
+          }
+
+          @if (activeTab === 'actions') {
+            <div class="tab-actions-head">
+              <div>
+                <h3>Actions de recouvrement enregistrées</h3>
+                <p>Suivi des relances, mises en demeure et procédures engagées.</p>
+              </div>
+              @if (canRecordAction(selected)) {
+                <button type="button" class="primary" (click)="openActionModal(selected)">
+                  Enregistrer une action de recouvrement
+                </button>
+              }
+            </div>
+            @if (selected.actions.length === 0) {
+              <c360-empty-state title="Aucune action enregistrée" description="Aucune action de recouvrement n’a encore été saisie pour cette échéance." />
+            } @else {
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Date</th><th>Type d’action</th><th>Motif</th><th>Document</th></tr></thead>
+                  <tbody>
+                    @for (act of selected.actions; track act.id) {
+                      <tr>
+                        <td>{{ act.occurredAt | date:'medium' }}</td>
+                        <td><c360-status-badge [label]="actionTypeLabel(act.type ?? act.actionType ?? '')" tone="info" /></td>
+                        <td>{{ act.reason }}</td>
+                        <td>
+                          @if ((act.type ?? act.actionType) === 'MISE_EN_DEMEURE') {
+                            <button type="button" class="secondary small-btn" (click)="downloadActionDocument(act.id)">Télécharger</button>
+                          } @else {
+                            <span>—</span>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          }
+
+          @if (activeTab === 'history') {
+            @if (historyEvents.length === 0) {
+              <c360-empty-state title="Aucun événement" description="L’historique des actions de recouvrement apparaîtra ici." />
+            } @else {
+              <c360-history-timeline [events]="historyEvents" />
+            }
           }
         }
-      </section>
-    }
+      </div>
+
+      <div modal-actions>
+        <button type="button" (click)="closeDetail()">Fermer</button>
+        @if (selected && canRecordAction(selected)) {
+          <button type="button" class="primary" (click)="openActionModal(selected)">
+            Enregistrer une action de recouvrement
+          </button>
+        }
+      </div>
+    </c360-modal-form>
 
     <!-- Collection Action Modal -->
     <c360-modal-form
@@ -413,6 +414,8 @@ type AgeFilter = '' | 'LT30' | 'GE30' | 'GE60' | 'GE90';
     .detail-header-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
     .detail-header-actions svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
     .detail-panel { padding: 1.25rem; display: grid; gap: 1.25rem; }
+    .detail-modal-body { display: grid; gap: 1rem; }
+    .sticky-tabs-bar { position: sticky; top: -1.25rem; z-index: 2; background: var(--bg-surface); padding-top: 0.25rem; border-bottom: 1px solid var(--border-default); }
     .detail-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
@@ -465,9 +468,9 @@ export class ImpayesWorkspaceComponent implements OnInit {
   selected: Delinquency | null = null;
   activeTab = 'general';
   readonly detailTabs: DetailTab[] = [
-    { id: 'general', label: 'Informations générales' },
-    { id: 'installment', label: 'Échéances et remboursements' },
-    { id: 'actions', label: 'Actions de recouvrement' },
+    { id: 'general', label: 'Informations' },
+    { id: 'installment', label: 'Échéance' },
+    { id: 'actions', label: 'Recouvrement' },
     { id: 'history', label: 'Historique' },
   ];
 
