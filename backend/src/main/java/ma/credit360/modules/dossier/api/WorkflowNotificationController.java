@@ -29,6 +29,12 @@ public class WorkflowNotificationController {
         return notifications.list(userId(jwt), page, size);
     }
 
+    @GetMapping("/unread-count")
+    @PreAuthorize("hasAnyRole('CONSEILLER','ANALYSTE','RESPONSABLE','ADMINISTRATEUR') and hasAuthority('UC-058')")
+    public java.util.Map<String, Long> unreadCount(@AuthenticationPrincipal Jwt jwt) {
+        return java.util.Map.of("unreadCount", notifications.unreadCount(userId(jwt)));
+    }
+
     @PatchMapping("/{id}/lue")
     @PreAuthorize("hasAnyRole('CONSEILLER','ANALYSTE','RESPONSABLE','ADMINISTRATEUR') and hasAuthority('UC-059')")
     public WorkflowNotificationDto markRead(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {

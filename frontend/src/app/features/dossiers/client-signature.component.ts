@@ -1,5 +1,5 @@
 import { Component, OnInit, inject } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { CreditLifecycleApiService } from '../../core/services/credit-lifecycle-api.service';
 import { OtpInputComponent, SignatureStepItem, SignatureStepperComponent } from '../../shared/ui/ui-otp-input.component';
@@ -13,7 +13,7 @@ import { OtpInputComponent, SignatureStepItem, SignatureStepperComponent } from 
       <div class="ambient-glow" aria-hidden="true"></div>
       <section class="signature-card" aria-labelledby="sig-title">
         <header class="card-top">
-          <a class="brand" routerLink="/">
+          <a class="brand" [routerLink]="returnUrl || '/'" (click)="onBrandClick($event)">
             <span class="brand-mark">360°</span>
             <span>CRÉDIT 360°</span>
           </a>
@@ -73,7 +73,11 @@ import { OtpInputComponent, SignatureStepItem, SignatureStepperComponent } from 
           <section class="success-banner" role="status" aria-live="polite">
             <strong>Signature confirmée avec succès</strong>
             <p>{{ successDetail }}</p>
-            <a class="secondary-link" routerLink="/">Retour à l’accueil CRÉDIT 360°</a>
+            @if (fromWorkspace || returnUrl) {
+              <button class="secondary-link" type="button" (click)="returnToWorkspace()">Retour au dossier</button>
+            } @else {
+              <a class="secondary-link" routerLink="/">Retour à l’accueil CRÉDIT 360°</a>
+            }
           </section>
         } @else {
           @if (error) {
@@ -165,6 +169,7 @@ import { OtpInputComponent, SignatureStepItem, SignatureStepperComponent } from 
 })
 export class ClientSignatureComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly api = inject(CreditLifecycleApiService);
   private readonly auth = inject(AuthService);
 
@@ -173,6 +178,8 @@ export class ClientSignatureComponent implements OnInit {
   clientName = '';
   amountLabel = '';
   durationLabel = '';
+  fromWorkspace = false;
+  returnUrl = '';
   code = '';
   busy = false;
   csrfReady = false;
@@ -198,6 +205,8 @@ export class ClientSignatureComponent implements OnInit {
     this.clientName = qp.get('client') ?? '';
     this.amountLabel = qp.get('amount') ?? '';
     this.durationLabel = qp.get('duration') ?? '';
+    this.fromWorkspace = qp.get('fromWorkspace') === '1';
+    this.returnUrl = this.sanitizeReturnUrl(qp.get('returnUrl'));
     if (!this.challengeId) return;
     this.auth.prepareCsrf().subscribe({
       next: () => { this.csrfReady = true; },
@@ -230,6 +239,7 @@ export class ClientSignatureComponent implements OnInit {
         this.successDetail = result.allSigned
           ? 'Les trois signatures sont réunies. Votre dossier passe à l’étape suivante.'
           : 'Votre signature client a bien été enregistrée.';
+        this.notifyWorkspace(result.allSigned);
       },
       error: () => {
         this.busy = false;
@@ -241,6 +251,49 @@ export class ClientSignatureComponent implements OnInit {
 
   requestResend(): void {
     this.resendInfo = 'Pour votre sécurité, un nouveau code doit être émis par votre conseiller depuis la fiche du dossier.';
+  }
+
+  onBrandClick(event: Event): void {
+    if (this.fromWorkspace || this.returnUrl) {
+      event.preventDefault();
+      this.returnToWorkspace();
+    }
+  }
+
+  returnToWorkspace(): void {
+    if (typeof window !== 'undefined' && this.fromWorkspace && window.opener && !window.opener.closed) {
+      try { window.opener.focus(); } catch { /* ignore cross-window focus restriction */ }
+      window.close();
+      if (window.closed) return;
+    }
+    this.router.navigateByUrl(this.returnUrl || '/');
+  }
+
+  private sanitizeReturnUrl(raw: string | null): string {
+    if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return '';
+    return raw;
+  }
+
+  private notifyWorkspace(allSigned: boolean): void {
+    const payload = {
+      type: 'CLIENT_SIGNATURE_CONFIRMED',
+      reference: this.dossierRef,
+      challengeId: this.challengeId,
+      allSigned,
+      ts: Date.now(),
+    };
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        const channel = new BroadcastChannel('credit360-signature-events');
+        channel.postMessage(payload);
+        channel.close();
+      } catch { /* ignore */ }
+    }
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem('credit360_signature_event', JSON.stringify(payload));
+      } catch { /* ignore */ }
+    }
   }
 
   private applyOtpError(errorCode: string | null): void {

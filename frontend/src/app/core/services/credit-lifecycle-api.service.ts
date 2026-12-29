@@ -4,11 +4,11 @@ import { Observable } from 'rxjs';
 import { API_BASE_URL } from '../../app.config';
 
 export interface CreditRecord {
-  id: number; reference: string; applicationReference: string; principalAmount: number | string;
+  id: number; reference: string; applicationReference: string; clientName?: string; principalAmount: number | string;
   annualRate: number | string; durationMonths: number; monthlyPayment: number | string;
   outstandingPrincipal: number | string; currency: string; disbursedOn: string; status: string;
 }
-export interface InstallmentRecord { number: number; dueDate: string; principalDue: number | string; interestDue: number | string; status: string; }
+export interface InstallmentRecord { number: number; dueDate: string; principalDue: number | string; interestDue: number | string; status: string; principalRemaining?: number | string; interestRemaining?: number | string; }
 export interface ContractRecord { documentId: number; revision: number; sha256: string; generatedAt: string; }
 export interface OtpChallenge { challengeId: string; expiresAt: string; deliveryMode: 'LOCAL_OUTBOX' | 'EMAIL'; }
 export interface SignerStatus { signerType: string; signed: boolean; signedAt: string | null; }

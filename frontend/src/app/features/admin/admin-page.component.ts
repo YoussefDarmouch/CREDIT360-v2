@@ -1,17 +1,18 @@
+import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, inject, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { debounceTime, finalize, Subject, Subscription } from 'rxjs';
 import { AdminApiService, AdminAudit, AdminDashboard, AdminUser, FinancialAuthorization, RolePermissions, SystemParameter, UserPermissions } from '../../core/services/admin-api.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { ModalFormComponent } from '../../shared/ui/ui-dialog.component';
-import { ToastComponent } from '../../shared/ui/ui-primitives.component';
+import { StatusBadgeComponent, ToastComponent } from '../../shared/ui/ui-primitives.component';
 
 @Component({
   selector: 'c360-admin-page',
   standalone: true,
-  imports: [FormsModule, ReactiveFormsModule, ModalFormComponent, ToastComponent],
+  imports: [DatePipe, FormsModule, ReactiveFormsModule, RouterLink, ModalFormComponent, ToastComponent, StatusBadgeComponent],
   template: `
     <header class="page-heading"><div><p class="eyebrow">ADMINISTRATION</p><h1>{{ title }}</h1><p>{{ description }}</p></div></header>
     @if (error) { <div class="notice error" role="alert">{{ error }}</div> }
@@ -19,17 +20,163 @@ import { ToastComponent } from '../../shared/ui/ui-primitives.component';
     @if (loading) { <div class="loading" role="status">Chargement des données…</div> }
 
     @if (!loading && section === 'dashboard' && dashboard) {
-      <section class="metric-grid" aria-label="Indicateurs des comptes">
-        <article class="metric"><span>Utilisateurs</span><strong>{{ dashboard.totalUsers }}</strong><small>Tous les comptes</small></article>
-        <article class="metric"><span>Comptes actifs</span><strong>{{ dashboard.activeUsers }}</strong><small>Accès activés</small></article>
-        <article class="metric"><span>Comptes inactifs</span><strong>{{ dashboard.inactiveUsers }}</strong><small>Accès désactivés</small></article>
+      <section class="sup-kpi-grid" aria-label="Indicateurs des comptes">
+        <a class="sup-kpi-card" [routerLink]="canAccess('UC-062') ? '/admin/utilisateurs' : null">
+          <div class="sup-kpi-top">
+            <span>Utilisateurs</span>
+            <span class="sup-kpi-icon is-info" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </span>
+          </div>
+          <strong>{{ dashboard.totalUsers }}</strong>
+          <small>Tous les comptes</small>
+        </a>
+
+        <a class="sup-kpi-card" [routerLink]="canAccess('UC-062') ? '/admin/utilisateurs' : null" [queryParams]="canAccess('UC-062') ? { active: 'true' } : null">
+          <div class="sup-kpi-top">
+            <span>Comptes actifs</span>
+            <span class="sup-kpi-icon is-success" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+            </span>
+          </div>
+          <strong>{{ dashboard.activeUsers }}</strong>
+          <small>Accès activés</small>
+        </a>
+
+        <a class="sup-kpi-card" [routerLink]="canAccess('UC-062') ? '/admin/utilisateurs' : null" [queryParams]="canAccess('UC-062') ? { active: 'false' } : null">
+          <div class="sup-kpi-top">
+            <span>Comptes inactifs</span>
+            <span class="sup-kpi-icon is-warning" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
+            </span>
+          </div>
+          <strong>{{ dashboard.inactiveUsers }}</strong>
+          <small>Accès désactivés</small>
+        </a>
+
+        <a class="sup-kpi-card" [routerLink]="canAccess('UC-068') ? '/admin/audit' : null">
+          <div class="sup-kpi-top">
+            <span>Événements récents</span>
+            <span class="sup-kpi-icon is-primary" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
+            </span>
+          </div>
+          <strong>{{ dashboard.recentActivity.length }}</strong>
+          <small>Journal d’audit</small>
+        </a>
       </section>
-      <section class="panel data-distribution"><div class="panel-heading"><div><p class="eyebrow">COMPTES</p><h2>Répartition par rôle</h2></div></div><ul class="distribution-list">@for (item of roleCounts; track item.role) { <li><div><span>{{ roleLabel(item.role) }}</span><strong>{{ item.count }}</strong></div><progress [max]="roleCountMax" [value]="item.count" [attr.aria-label]="roleLabel(item.role) + ' : ' + item.count + ' comptes'"></progress></li> }</ul></section>
-      <section class="panel"><div class="panel-heading"><div><h2>Activité administrative récente</h2><p>Événements réels enregistrés dans le journal d’audit.</p></div></div>
-        @if (!dashboard.recentActivity.length) { <p class="empty-state">Aucune activité administrative enregistrée.</p> }
-        @else { <div class="table-wrap"><table><thead><tr><th>Date</th><th>Utilisateur</th><th>Action</th><th>Ressource</th></tr></thead><tbody>
-          @for (event of dashboard.recentActivity; track event.id) { <tr><td>{{ date(event.occurredAt) }}</td><td>{{ event.actorEmail || 'Système' }}</td><td>{{ event.actionCode }}</td><td>{{ event.entityType }} · {{ event.entityReference || '—' }}</td></tr> }
-        </tbody></table></div> }
+
+      <div class="sup-main-grid">
+        <section class="panel sup-panel" aria-label="Répartition par rôle">
+          <div class="sup-panel-head">
+            <div>
+              <p class="eyebrow">COMPTES</p>
+              <h2>Répartition par rôle</h2>
+            </div>
+            <span class="sup-total-pill">{{ dashboard.totalUsers }} compte(s)</span>
+          </div>
+          @if (!roleDonutSegments.length) {
+            <p class="empty-state">Aucun compte enregistré.</p>
+          } @else {
+            <div class="donut-layout">
+              <div class="donut-wrap">
+                <svg class="donut-svg" viewBox="0 0 180 180" role="img" [attr.aria-label]="'Répartition de ' + dashboard.totalUsers + ' comptes par rôle'">
+                  <circle class="donut-track" cx="90" cy="90" r="68" />
+                  @for (seg of roleDonutSegments; track seg.role) {
+                    <circle
+                      class="donut-segment"
+                      cx="90"
+                      cy="90"
+                      r="68"
+                      [attr.stroke]="seg.color"
+                      [attr.stroke-dasharray]="seg.dashArray"
+                      [attr.stroke-dashoffset]="seg.dashOffset"
+                    />
+                  }
+                </svg>
+                <div class="donut-center">
+                  <strong>{{ dashboard.totalUsers }}</strong>
+                  <span>Comptes</span>
+                </div>
+              </div>
+              <ul class="donut-legend">
+                @for (seg of roleDonutSegments; track seg.role) {
+                  <li>
+                    <span class="legend-left">
+                      <span class="legend-dot" [style.background]="seg.color"></span>
+                      <span class="legend-label">{{ seg.label }}</span>
+                    </span>
+                    <span class="legend-right">
+                      <strong>{{ seg.count }}</strong>
+                      <small>{{ seg.percent }} %</small>
+                    </span>
+                  </li>
+                }
+              </ul>
+            </div>
+          }
+        </section>
+
+        <section class="panel sup-panel" aria-label="Accès rapides d’administration">
+          <div class="sup-panel-head">
+            <div>
+              <p class="eyebrow">ACCÈS RAPIDES</p>
+              <h2>Modules d’administration</h2>
+            </div>
+          </div>
+          <div class="quick-actions-grid">
+            @for (action of adminQuickActions; track action.route) {
+              <a class="quick-action-tile" [routerLink]="action.route">
+                <span class="qa-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path [attr.d]="action.icon" /></svg>
+                </span>
+                <span class="qa-text">
+                  <strong>{{ action.label }}</strong>
+                  <small>{{ action.hint }}</small>
+                </span>
+                <svg class="qa-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+              </a>
+            }
+          </div>
+        </section>
+      </div>
+
+      <section class="panel sup-panel">
+        <div class="sup-panel-head">
+          <div>
+            <p class="eyebrow">JOURNAL D’AUDIT</p>
+            <h2>Activité administrative récente</h2>
+          </div>
+          @if (canAccess('UC-068')) {
+            <a class="quiet-button compact-link" routerLink="/admin/audit">Voir tout</a>
+          }
+        </div>
+        @if (!dashboard.recentActivity.length) {
+          <p class="empty-state">Aucune activité administrative enregistrée.</p>
+        } @else {
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Utilisateur</th>
+                  <th>Action</th>
+                  <th>Ressource</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (event of dashboard.recentActivity; track event.id) {
+                  <tr>
+                    <td>{{ event.occurredAt | date:'dd/MM/yyyy HH:mm' }}</td>
+                    <td><strong>{{ event.actorEmail || 'Système' }}</strong></td>
+                    <td><c360-status-badge [label]="event.actionCode" tone="info" /></td>
+                    <td>{{ event.entityType }} · {{ event.entityReference || '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
       </section>
     }
 
@@ -125,6 +272,53 @@ import { ToastComponent } from '../../shared/ui/ui-primitives.component';
   `,
   styles: [`
     .page-heading{display:flex;justify-content:space-between;align-items:end;margin:0 0 1.5rem}.page-heading h1{font-size:clamp(1.5rem,3vw,2rem);color:var(--text-primary)}.page-heading p:last-child{margin:.5rem 0 0;color:var(--text-secondary)}.panel{margin-bottom:1.25rem;padding:clamp(1rem,2vw,1.5rem);border:1px solid var(--border-default);border-radius:var(--radius-lg);background:var(--bg-surface);box-shadow:var(--shadow-sm)}.panel-heading{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1.25rem}.panel-heading h2{margin:0;color:var(--text-primary);font-size:1.1rem}.panel-heading p{margin:.35rem 0 0;color:var(--text-secondary);font-size:.85rem}.metric-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(10.5rem,1fr));gap:.85rem;margin-bottom:1.25rem}.metric{display:grid;gap:.35rem;padding:1.1rem;border:1px solid var(--border-default);border-radius:var(--radius-md);background:var(--bg-surface)}.metric span,.metric small{color:var(--text-muted);font-size:.82rem}.metric strong{color:var(--text-primary);font-size:1.8rem}.role-metric{border-left:3px solid var(--primary)}.table-wrap{width:100%;overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;font-size:.86rem}th,td{padding:.85rem .7rem;border-bottom:1px solid var(--border-default);white-space:nowrap}th{color:var(--text-secondary);font-size:.72rem;text-transform:uppercase;letter-spacing:.04em}td{color:var(--text-primary)}td small{display:block;margin-top:.2rem;color:var(--text-muted)}.filters{display:flex;flex-wrap:wrap;gap:.55rem;margin:1rem 0;align-items:end}.filters input,.filters select,.edit-form input,.edit-form select,.role-select select,.parameter-input{height:2.5rem;padding:0 .75rem;border:1px solid var(--border-default);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--text-primary)}.filters input{min-width:12rem;flex:1}.filters select{min-width:9rem}.audit-filters label{display:grid;gap:.2rem;color:var(--text-secondary);font-size:.74rem}.edit-form{margin:1rem 0 1.4rem;padding:1.1rem;border:1px solid var(--border-default);border-radius:var(--radius-md);background:var(--bg-surface-subtle)}.edit-form h3{margin:0 0 .8rem;color:var(--text-primary)}.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:.8rem}.form-grid label,.inline-reset label{display:grid;gap:.35rem;color:var(--text-secondary);font-size:.82rem;font-weight:600}.form-grid input,.form-grid select{width:100%;margin-top:.35rem}.form-grid small{color:var(--text-muted);font-weight:400}.check-label{display:flex!important;align-items:center;gap:.6rem}.check-label input{width:auto}.form-actions,.pagination,.inline-reset{display:flex;align-items:center;gap:.6rem;margin-top:1rem}.quiet-button,.table-action{padding:.5rem .75rem;border:1px solid var(--border-default);border-radius:var(--radius-sm);color:var(--text-primary);background:var(--bg-surface);cursor:pointer;font-weight:600}.quiet-button:hover:not(:disabled){border-color:var(--border-strong);background:var(--bg-surface-subtle)}.primary-button{padding:.65rem .9rem;margin:0}.table-action{padding:.35rem .55rem;color:var(--primary-text);border:0;background:transparent;font-size:.8rem}.table-action:hover{background:var(--primary-soft)}.actions{display:flex;gap:.15rem}.status{padding:.25rem .55rem;border-radius:999px;color:var(--success);background:var(--success-soft);font-size:.75rem;font-weight:600}.status.off{color:var(--text-secondary);background:var(--bg-surface-subtle)}.notice{margin:0 0 1rem;padding:.75rem 1rem;border-radius:var(--radius-sm)}.notice.error{color:var(--danger);background:var(--danger-soft)}.notice.success{color:var(--success);background:var(--success-soft)}.empty-state,.loading{padding:1.7rem;text-align:center;color:var(--text-muted)}.role-select{display:flex;align-items:center;gap:.8rem;margin-bottom:1rem;color:var(--text-secondary);font-weight:700}.permission-domain{margin:1rem 0;padding:.7rem 1rem;border:1px solid var(--border-default);border-radius:var(--radius-md)}.permission-domain legend{padding:0 .4rem;color:var(--primary-text);font-weight:700}.permission-row{display:flex;align-items:center;gap:.7rem;padding:.65rem .2rem;border-bottom:1px solid var(--border-default)}.permission-row:last-child{border:0}.permission-row span{display:grid;gap:.15rem}.permission-row small{color:var(--text-muted)}.permission-row input{accent-color:var(--primary)}.history{margin-top:1.5rem}.history h3{color:var(--text-primary)}.parameter-input{min-width:10rem}.pagination{justify-content:flex-end;color:var(--text-muted);font-size:.8rem}.pagination span{margin-right:auto}.inline-reset{flex-wrap:wrap;margin:0}.inline-reset label{min-width:16rem}.inline-reset input{height:2.5rem;padding:.5rem;border:1px solid var(--border-default);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--text-primary)}@media(max-width:640px){.panel-heading{align-items:flex-start;flex-direction:column}.filters>*{width:100%}.page-heading{align-items:flex-start}.pagination{flex-wrap:wrap}}
+    .sup-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem;margin-bottom:1rem}
+    .sup-kpi-card{display:grid;gap:.3rem;padding:.9rem 1rem;border:1px solid var(--border-default);border-radius:var(--radius-lg);background:var(--bg-surface);box-shadow:var(--shadow-sm);text-decoration:none;color:inherit;transition:border-color var(--transition-fast),transform var(--transition-fast),box-shadow var(--transition-fast)}
+    .sup-kpi-card:hover{border-color:var(--primary);transform:translateY(-1px);box-shadow:var(--shadow-md)}
+    .sup-kpi-top{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+    .sup-kpi-top>span:first-child{color:var(--text-secondary);font-size:12px;font-weight:600}
+    .sup-kpi-icon{display:inline-flex;align-items:center;justify-content:center;width:1.9rem;height:1.9rem;border-radius:var(--radius-sm);flex:none}
+    .sup-kpi-icon svg{width:1rem;height:1rem;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    .sup-kpi-icon.is-info{background:var(--primary-soft);color:var(--primary-text)}
+    .sup-kpi-icon.is-primary{background:var(--info-soft,var(--primary-soft));color:var(--info,var(--primary-text))}
+    .sup-kpi-icon.is-warning{background:var(--warning-soft);color:var(--warning)}
+    .sup-kpi-icon.is-success{background:var(--success-soft);color:var(--success)}
+    .sup-kpi-card strong{color:var(--text-primary);font-size:1.35rem;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+    .sup-kpi-card small{color:var(--text-muted);font-size:12px}
+    .sup-main-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:.85rem;margin-bottom:1rem;align-items:stretch}
+    .sup-panel{margin:0 0 1rem;padding:1rem 1.1rem}
+    .sup-main-grid .sup-panel{margin-bottom:0;display:grid;gap:.85rem;align-content:start}
+    .sup-panel-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
+    .sup-panel-head h2{margin:.15rem 0 0;font-size:1rem}
+    .sup-total-pill{display:inline-flex;padding:.24rem .6rem;border-radius:999px;border:1px solid var(--border-default);background:var(--bg-surface-subtle);color:var(--text-secondary);font-size:12px;font-weight:600}
+    .donut-layout{display:grid;grid-template-columns:160px minmax(0,1fr);gap:1.1rem;align-items:center}
+    .donut-wrap{position:relative;width:160px;height:160px;margin-inline:auto}
+    .donut-svg{width:100%;height:100%;transform:rotate(-90deg)}
+    .donut-track{fill:none;stroke:var(--bg-surface-subtle);stroke-width:18}
+    .donut-segment{fill:none;stroke-width:18;stroke-linecap:butt;transition:stroke-dashoffset .3s ease}
+    .donut-center{position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none}
+    .donut-center strong{color:var(--text-primary);font-size:1.35rem;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+    .donut-center span{color:var(--text-muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+    .donut-legend{list-style:none;margin:0;padding:0;display:grid;gap:.45rem}
+    .donut-legend li{display:flex;align-items:center;justify-content:space-between;gap:.5rem;font-size:13px}
+    .legend-left{display:inline-flex;align-items:center;gap:.45rem;min-width:0}
+    .legend-dot{width:10px;height:10px;border-radius:50%;flex:none}
+    .legend-label{color:var(--text-primary);font-weight:500;text-transform:capitalize}
+    .legend-right{display:inline-flex;align-items:baseline;gap:.4rem;font-variant-numeric:tabular-nums}
+    .legend-right strong{color:var(--text-primary);font-size:13px;font-weight:700}
+    .legend-right small{color:var(--text-muted);font-size:11px}
+    .quick-actions-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}
+    .quick-action-tile{display:flex;align-items:center;gap:.65rem;padding:.65rem .75rem;border:1px solid var(--border-default);border-radius:var(--radius-md);background:var(--bg-surface-subtle);text-decoration:none;color:inherit;transition:border-color var(--transition-fast),background-color var(--transition-fast)}
+    .quick-action-tile:hover{border-color:var(--primary);background:var(--primary-soft)}
+    .qa-icon{display:inline-flex;align-items:center;justify-content:center;width:2rem;height:2rem;border-radius:var(--radius-sm);background:var(--bg-surface);border:1px solid var(--border-default);color:var(--primary-text);flex:none}
+    .qa-icon svg{width:1rem;height:1rem;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    .qa-text{display:grid;gap:1px;min-width:0;flex:1 1 auto}
+    .qa-text strong{color:var(--text-primary);font-size:13px;font-weight:600;line-height:1.25}
+    .qa-text small{color:var(--text-muted);font-size:11px;line-height:1.25}
+    .qa-arrow{width:1rem;height:1rem;flex:none;fill:none;stroke:var(--text-muted);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    .compact-link{display:inline-flex;align-items:center;min-height:2rem;padding:.3rem .75rem;font-size:12px;text-decoration:none}
+    @media(max-width:1024px){.sup-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sup-main-grid{grid-template-columns:1fr}}
+    @media(max-width:600px){.sup-kpi-grid,.quick-actions-grid,.donut-layout{grid-template-columns:1fr}}
   `],
 })
 export class AdminPageComponent implements OnInit {
@@ -213,6 +407,49 @@ export class AdminPageComponent implements OnInit {
 
   get roleCounts(): { role: string; count: number }[] { return Object.entries(this.dashboard?.usersByRole ?? {}).map(([role, count]) => ({ role, count })); }
   get roleCountMax(): number { return Math.max(1, ...this.roleCounts.map(item => item.count)); }
+
+  canAccess(permission: string): boolean {
+    return typeof this.auth.hasPermission === 'function' ? this.auth.hasPermission(permission) : true;
+  }
+
+  get roleDonutSegments(): { role: string; label: string; count: number; percent: number; color: string; dashArray: string; dashOffset: number }[] {
+    const items = this.roleCounts.filter(item => item.count > 0);
+    const total = items.reduce((sum, item) => sum + item.count, 0);
+    if (!total || !items.length) return [];
+    const circumference = 2 * Math.PI * 68;
+    let offset = 0;
+    const palette: Record<string, string> = {
+      CONSEILLER: '#3B82F6',
+      ANALYSTE: '#10B981',
+      RESPONSABLE: '#6366F1',
+      ADMINISTRATEUR: '#F59E0B',
+    };
+    return items.map(item => {
+      const length = (item.count / total) * circumference;
+      const segment = {
+        role: item.role,
+        label: this.roleLabel(item.role),
+        count: item.count,
+        percent: Math.round((item.count / total) * 100),
+        color: palette[item.role] ?? '#64748B',
+        dashArray: `${length} ${circumference - length}`,
+        dashOffset: -offset,
+      };
+      offset += length;
+      return segment;
+    });
+  }
+
+  get adminQuickActions(): { label: string; hint: string; route: string; icon: string }[] {
+    const actions: { label: string; hint: string; route: string; icon: string }[] = [];
+    if (this.canAccess('UC-062')) actions.push({ label: 'Utilisateurs', hint: 'Comptes et accès', route: '/admin/utilisateurs', icon: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2' });
+    if (this.canAccess('UC-064')) actions.push({ label: 'Rôles et permissions', hint: 'Matrice de droits', route: '/admin/roles', icon: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z' });
+    if (this.canAccess('UC-066')) actions.push({ label: 'Habilitations financières', hint: 'Plafonds en MAD', route: '/admin/habilitations', icon: 'M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6' });
+    if (this.canAccess('UC-069')) actions.push({ label: 'Produits de crédit', hint: 'Catalogue actif', route: '/admin/types-credits', icon: 'M3 5v14a2 2 0 0 0 2 2h15' });
+    if (this.canAccess('UC-067')) actions.push({ label: 'Paramètres système', hint: 'Configuration', route: '/admin/parametres', icon: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z' });
+    if (this.canAccess('UC-068')) actions.push({ label: 'Journaux d’audit', hint: 'Traçabilité', route: '/admin/audit', icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z' });
+    return actions;
+  }
   get selectedMatrix(): RolePermissions | undefined { return this.roleMatrices.find(matrix => matrix.roleCode === this.selectedRole); }
   get selectedCreateMatrix(): RolePermissions | undefined {
     return this.roleMatrices.find(matrix => matrix.roleCode === this.userForm.controls.roleCode.value);
@@ -228,7 +465,12 @@ export class AdminPageComponent implements OnInit {
     };
     switch (this.section) {
       case 'dashboard': this.dashboard = null; finish(this.api.dashboard(), value => this.dashboard = value); break;
-      case 'users': this.loadUsers(0); break;
+      case 'users': {
+        const activeParam = this.route.snapshot?.queryParamMap?.get('active');
+        if (activeParam === 'true' || activeParam === 'false') { this.userActiveFilter = activeParam; }
+        this.loadUsers(0);
+        break;
+      }
       case 'roles': this.roleMatrices = []; finish(this.api.rolePermissions(), value => { this.roleMatrices = value; if (!value.some(role => role.roleCode === this.selectedRole) && value.length) this.selectRole(value[0].roleCode); }); break;
       case 'authorizations': this.authorizations = []; finish(this.api.financialAuthorizations(), value => this.authorizations = value); break;
       case 'parameters': this.parameters = []; finish(this.api.parameters(), value => { this.parameters = value; this.parameterValues = Object.fromEntries(value.map(item => [item.parameterKey, item.value])); }); break;

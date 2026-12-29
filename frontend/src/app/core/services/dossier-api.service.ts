@@ -153,6 +153,10 @@ export class DossierApiService {
     return `${this.base}/${encodeURIComponent(reference)}/pieces/${documentId}/contenu`;
   }
 
+  summary(): Observable<Record<string, number>> {
+    return this.http.get<Record<string, number>>(`${this.base}/summary`);
+  }
+
   download(reference: string, documentId: number): Observable<Blob> {
     return this.http.get(this.documentUrl(reference, documentId), { responseType: 'blob' });
   }

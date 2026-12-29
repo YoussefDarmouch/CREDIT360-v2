@@ -1,20 +1,23 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, HostListener, OnInit, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
+import { catchError, of } from 'rxjs';
 import { AuthService } from '../core/auth/auth.service';
+import { NotificationModalRequest, NotificationModalService } from '../core/services/notification-modal.service';
 import { WorkflowNotification, WorkflowNotificationApiService } from '../core/services/workflow-notification-api.service';
 
 @Component({
   selector: 'c360-workflow-notifications',
   standalone: true,
-  imports: [DatePipe, RouterLink],
+  imports: [DatePipe],
   template: `
     @if (auth.hasPermission('UC-058')) {
       <div class="notification-root">
         <button
           class="trigger"
           type="button"
+          title="Notifications"
           [attr.aria-label]="'Notifications' + (unreadCount ? ', ' + unreadCount + ' non lue(s)' : '')"
           aria-controls="notification-center"
           [attr.aria-expanded]="open"
@@ -23,9 +26,8 @@ import { WorkflowNotification, WorkflowNotificationApiService } from '../core/se
           <svg class="bell-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
           </svg>
-          <span class="trigger-label">Notifications</span>
           @if (unreadCount) {
-            <span class="count">{{ unreadCount }}</span>
+            <span class="count">{{ unreadCount > 99 ? '99+' : unreadCount }}</span>
           }
         </button>
 
@@ -71,8 +73,8 @@ import { WorkflowNotification, WorkflowNotificationApiService } from '../core/se
                           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
                           {{ item.createdAt | date:'short' }}
                         </time>
-                        @if (targetRoute(item); as route) {
-                          <a class="mark" [routerLink]="route" (click)="open = false">Consulter</a>
+                        @if (canConsult(item)) {
+                          <button type="button" class="mark" (click)="consult(item)">Consulter</button>
                         }
                         @if (!item.read && auth.hasPermission('UC-059')) {
                           <button class="mark" type="button" [disabled]="savingId === item.id" (click)="markRead(item)">
@@ -105,40 +107,44 @@ import { WorkflowNotification, WorkflowNotificationApiService } from '../core/se
     :host { display: inline-block; position: relative; color: var(--text-primary); font-family: var(--ds-font-family); }
     .notification-root { position: relative; }
     .trigger {
+      position: relative;
       display: inline-flex;
       align-items: center;
-      gap: 0.45rem;
-      min-height: 2.25rem;
-      padding: 0.4rem 0.7rem;
+      justify-content: center;
+      width: 2.25rem;
+      height: 2.25rem;
+      padding: 0;
       border: 1px solid var(--border-default);
       border-radius: var(--radius-sm);
       background: var(--bg-surface);
-      color: var(--text-primary);
-      font: inherit;
-      font-size: 0.8rem;
-      font-weight: 600;
+      color: var(--text-secondary);
       cursor: pointer;
-      transition: border-color var(--transition-fast), background-color var(--transition-fast), box-shadow var(--transition-fast);
+      transition: border-color var(--transition-fast), background-color var(--transition-fast), color var(--transition-fast);
     }
     .trigger:hover, .trigger[aria-expanded="true"] {
       border-color: var(--border-strong);
       background: var(--bg-surface-subtle);
+      color: var(--text-primary);
     }
     .trigger:focus-visible, .refresh:focus-visible, .mark:focus-visible {
       outline: 2px solid var(--primary);
       outline-offset: 2px;
     }
-    .bell-icon { width: 1.05rem; height: 1.05rem; fill: none; stroke: var(--text-secondary); stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.75; }
+    .bell-icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.85; }
     .count {
+      position: absolute;
+      top: -5px;
+      right: -5px;
       display: grid;
       place-items: center;
-      min-width: 1.25rem;
-      height: 1.25rem;
-      padding: 0 0.3rem;
+      min-width: 1.15rem;
+      height: 1.15rem;
+      padding: 0 0.28rem;
+      border: 2px solid var(--bg-surface);
       border-radius: 999px;
       background: var(--primary);
-      color: var(--text-on-primary);
-      font-size: 0.68rem;
+      color: #ffffff;
+      font-size: 0.65rem;
       font-weight: 700;
       line-height: 1;
     }
@@ -247,7 +253,10 @@ import { WorkflowNotification, WorkflowNotificationApiService } from '../core/se
 export class WorkflowNotificationsComponent implements OnInit {
   readonly auth = inject(AuthService);
   private readonly api = inject(WorkflowNotificationApiService);
+  private readonly router = inject(Router);
+  private readonly notificationModal = inject(NotificationModalService);
   items: WorkflowNotification[] = [];
+  totalUnread: number | null = null;
   loading = false;
   error = '';
   open = false;
@@ -258,15 +267,104 @@ export class WorkflowNotificationsComponent implements OnInit {
     this.open = false;
   }
 
-  get unreadCount(): number { return this.items.filter(item => !item.read).length; }
+  get unreadCount(): number { return this.totalUnread ?? this.items.filter(item => !item.read).length; }
   categoryLabel(type: string): string { return type.replaceAll('_', ' ').replaceAll('-', ' ').toLocaleLowerCase('fr-FR'); }
+  canConsult(item: WorkflowNotification): boolean {
+    return this.resolveAction(item) !== null;
+  }
+
+  consult(item: WorkflowNotification): void {
+    const action = this.resolveAction(item);
+    if (!action) return;
+    this.open = false;
+    if (action.modal) {
+      const currentPath = this.router.url.split('?')[0];
+      if (currentPath === action.routePath) {
+        this.notificationModal.requestOpen(action.modal);
+      } else {
+        this.notificationModal.requestOpen(action.modal);
+        void this.router.navigateByUrl(action.routePath);
+      }
+      return;
+    }
+    if (action.queryParams) {
+      void this.router.navigate([action.routePath], { queryParams: action.queryParams });
+      return;
+    }
+    void this.router.navigateByUrl(action.routePath);
+  }
+
+  private resolveAction(item: WorkflowNotification): { routePath: string; queryParams?: Record<string, string>; modal?: NotificationModalRequest } | null {
+    const text = `${item.title} ${item.message}`;
+    const type = (item.type || '').toUpperCase();
+    const lower = text.toLowerCase();
+    const dRef = text.match(/\b(D-[A-Za-z0-9-]+)\b/)?.[1];
+    const crdRef = text.match(/\b(CRD-[A-Za-z0-9-]+)\b/)?.[1];
+    const topRef = text.match(/\b(TOP-[A-Za-z0-9-]+)\b/)?.[1];
+    const relRef = text.match(/\b(REL-[A-Za-z0-9-]+)\b/)?.[1];
+
+    if ((type.includes('DELINQUEN') || type.includes('OVERDUE') || type.includes('IMPAYE') || type.includes('COLLECTION')
+      || lower.includes('impay') || lower.includes('retard')) && this.auth.hasPermission('UC-043')) {
+      const ref = crdRef ?? dRef;
+      if (ref) {
+        return { routePath: '/impayes', modal: { target: 'impayes', reference: ref, tab: 'actions' } };
+      }
+    }
+
+    if ((type.includes('TOP_UP') || type.includes('RECHARGE') || !!topRef)
+      && (this.auth.hasPermission('UC-045') || this.auth.hasPermission('UC-046'))) {
+      const ref = topRef ?? crdRef ?? dRef;
+      if (ref) {
+        return { routePath: '/recharges', modal: { target: 'recharges', reference: ref, tab: 'finance' } };
+      }
+    }
+
+    if ((type.includes('RELEASE') || type.includes('MAINLEVEE') || type.includes('RADIATION') || !!relRef)
+      && this.auth.hasPermission('UC-050')) {
+      const ref = relRef ?? crdRef ?? dRef;
+      if (ref) {
+        return { routePath: '/mainlevees', modal: { target: 'mainlevees', reference: ref, tab: 'collateral' } };
+      }
+    }
+
+    if (!dRef) return null;
+
+    let tab = 'dossier-information';
+    if (type.includes('COMPLEMENT') || lower.includes('complément')) {
+      tab = 'dossier-documents';
+    } else if (type.includes('SIGNATURE') || type.includes('CONTRACT') || lower.includes('signature') || lower.includes('contrat')) {
+      tab = 'dossier-contract';
+    } else if (type.includes('DECISION') || type.includes('APPROVED') || type.includes('REFUSED')
+      || lower.includes('décision') || lower.includes('valid') || lower.includes('refus')) {
+      tab = 'dossier-decisions';
+    } else if (type.includes('ANALYS') || lower.includes('analyse')) {
+      tab = 'dossier-analysis';
+    }
+
+    const role = this.auth.user?.role;
+    if ((role === 'analyste' || role === 'responsable') && this.auth.hasPermission('UC-023')) {
+      const currentPath = this.router.url.split('?')[0].replace(/\/$/, '') || '/';
+      const analysisPaths = ['/analyses/a-traiter', '/analyses/mes-dossiers', '/analyses/decisions', '/home/analyste', '/home/responsable'];
+      const targetPath = analysisPaths.includes(currentPath)
+        ? currentPath
+        : role === 'analyste' && this.auth.hasPermission('UC-020')
+          ? '/analyses/mes-dossiers'
+          : this.auth.hasPermission('UC-020') ? '/analyses/a-traiter' : '/dossiers';
+      return { routePath: targetPath, modal: { target: 'dossier', reference: dRef, tab } };
+    }
+    if (this.auth.hasPermission('UC-012') && this.auth.hasPermission('UC-013')) {
+      return { routePath: '/dossiers', modal: { target: 'dossier', reference: dRef, tab } };
+    }
+    return this.auth.hasPermission('UC-013') ? { routePath: `/dossiers/${encodeURIComponent(dRef)}` } : null;
+  }
+
   targetRoute(item: WorkflowNotification): string[] | null {
     const match = `${item.title} ${item.message}`.match(/\b(D-[A-Za-z0-9-]+)\b/);
     if (!match) return null;
     const ref = match[1];
     const role = this.auth.user?.role;
     if ((role === 'analyste' || role === 'responsable') && this.auth.hasPermission('UC-023')) {
-      return ['/analyses/dossier', ref];
+      return [role === 'analyste' ? '/analyses/mes-dossiers' : '/analyses/a-traiter'];
     }
     return this.auth.hasPermission('UC-013') ? ['/dossiers', ref] : null;
   }
@@ -279,12 +377,22 @@ export class WorkflowNotificationsComponent implements OnInit {
       next: page => { this.items = page.content; this.loading = false; },
       error: e => { this.loading = false; this.error = this.message(e); },
     });
+    this.api.unreadCount().pipe(catchError(() => of(null))).subscribe(res => {
+      if (res) this.totalUnread = res.unreadCount;
+    });
   }
   markRead(item: WorkflowNotification): void {
     this.savingId = item.id;
     this.error = '';
     this.api.markRead(item.id).subscribe({
-      next: updated => { this.items = this.items.map(n => n.id === updated.id ? updated : n); this.savingId = null; },
+      next: updated => {
+        const wasUnread = !item.read && updated.read;
+        this.items = this.items.map(n => n.id === updated.id ? updated : n);
+        if (wasUnread && this.totalUnread !== null) {
+          this.totalUnread = Math.max(0, this.totalUnread - 1);
+        }
+        this.savingId = null;
+      },
       error: e => { this.savingId = null; this.error = this.message(e); },
     });
   }

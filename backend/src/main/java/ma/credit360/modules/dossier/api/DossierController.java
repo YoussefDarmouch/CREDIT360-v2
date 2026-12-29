@@ -55,6 +55,12 @@ public class DossierController {
         return dossiers.list(userId(jwt), advisorScope(auth), q, status, page, size);
     }
 
+    @GetMapping("/summary")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('CONSEILLER','ANALYSTE','RESPONSABLE','ADMINISTRATEUR') and hasAuthority('UC-012')")
+    public java.util.Map<String, Long> summary(@AuthenticationPrincipal Jwt jwt, Authentication auth) {
+        return dossiers.applicationStatusSummary(userId(jwt), advisorScope(auth));
+    }
+
     @GetMapping("/{reference}")
     @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('CONSEILLER','ANALYSTE','RESPONSABLE','ADMINISTRATEUR') and hasAuthority('UC-013')")
     public ResponseEntity<ApplicationDto> get(@AuthenticationPrincipal Jwt jwt, Authentication auth,

@@ -5,6 +5,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { API_BASE_URL } from '../../app.config';
+import { NotificationModalService } from '../../core/services/notification-modal.service';
 import { AdvisorDashboardComponent } from './advisor-dashboard.component';
 import { NewApplicationComponent } from './new-application.component';
 import { DossiersPageComponent } from './dossiers-page.component';
@@ -30,14 +31,16 @@ describe('dossier pages', () => {
   it('renders dashboard indicators returned by the API and its empty recent state', () => {
     const fixture = TestBed.createComponent(AdvisorDashboardComponent);
     fixture.detectChanges();
-    http.expectOne(`${base}/dashboard`).flush({ accessibleClients: 3, totalApplications: 2,
-      applicationsByStatus: { A_COMPLETER: 1, EN_ANALYSE: 1 }, recentlyUpdated: [] });
+    http.expectOne(`${base}/dashboard`).flush({ accessibleClients: 3, totalApplications: 5,
+      applicationsByStatus: { A_COMPLETER: 1, EN_ANALYSE: 1, ACCEPTE: 1, SIGNE: 2 }, recentlyUpdated: [] });
     fixture.detectChanges();
     const html = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(html).toContain('Clients accessibles');
     expect(html).toContain('3');
     expect(html).toContain('Mes dossiers');
     expect(html).toContain('Aucun dossier à afficher');
+    expect(fixture.componentInstance.acceptedCount).toBe(1);
+    expect(html).toContain('Signés : 2');
   });
 
   it('renders API dossier rows and handles a failed list request without a stuck loader', () => {
@@ -73,12 +76,17 @@ describe('dossier pages', () => {
     expect(fixture.componentInstance.compatibleSimulations.map(item => item.id)).toEqual([5]);
     fixture.componentInstance.simulationId = 5;
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('150000.00 MAD');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(fixture.componentInstance.formatAmount('150000.00') + ' MAD');
+    const modalService = TestBed.inject(NotificationModalService);
+    const router = TestBed.inject(Router);
+    spyOn(router, 'navigate').and.resolveTo(true);
     fixture.componentInstance.create();
     const request = http.expectOne({ method: 'POST', url: `${base}/dossiers` });
     expect(request.request.body).toEqual({ clientId: 42, simulationId: 5, guarantees: [] });
     request.flush({ reference: 'D-NEW' });
-    await TestBed.inject(Router).navigateByUrl('/');
+    expect(modalService.consumePending('dossier')).toEqual({ target: 'dossier', reference: 'D-NEW', tab: 'dossier-information' });
+    expect(router.navigate).toHaveBeenCalledWith(['/dossiers']);
+    await router.navigateByUrl('/');
     expect(fixture.componentInstance.saving).toBeFalse();
   });
 
@@ -124,5 +132,69 @@ describe('dossier pages', () => {
     expect(cancelReq.request.body).toEqual({ reason: 'Client désisté' });
     cancelReq.flush({ ...fixture.componentInstance.detail, status: 'ANNULE', version: 'v2' });
     expect(fixture.componentInstance.detail?.status).toBe('ANNULE');
+  });
+
+  it('opens dossier detail modal from the table and preserves filters when closing', () => {
+    Object.defineProperty(auth, 'user', { configurable: true, value: { role: 'conseiller' } });
+    auth.hasPermission.and.callFake(permission => ['UC-012', 'UC-013', 'UC-077'].includes(permission));
+    const fixture = TestBed.createComponent(DossiersPageComponent);
+    fixture.detectChanges();
+    http.expectOne(`${base}/dossiers?page=0&size=20`).flush({
+      content: [{ id: 4, reference: 'D-2026-000004', clientId: 8, clientName: 'Salma Bennani', productCode: 'DEMO_AUTO',
+        productLabel: 'Crédit auto', status: 'A_COMPLETER', requestedAmount: 100000, durationMonths: 36,
+        createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' }],
+      totalElements: 1, totalPages: 1, number: 0, size: 20,
+    });
+    fixture.detectChanges();
+    fixture.componentInstance.query = 'Salma';
+    const eyeBtn = fixture.nativeElement.querySelector('button.icon-btn') as HTMLButtonElement;
+    expect(eyeBtn).toBeTruthy();
+    eyeBtn.click();
+    http.expectOne(`${base}/dossiers/D-2026-000004`).flush({
+      id: 4, reference: 'D-2026-000004', status: 'A_COMPLETER', assignedAnalystUserId: null, version: 'v1',
+      client: { id: 8, firstName: 'Salma', lastName: 'Bennani', nationalId: 'BW123' },
+      productCode: 'DEMO_AUTO', productLabel: 'Crédit auto', productFamily: 'AUTO', requestedAmount: 100000, durationMonths: 36,
+      monthlyIncome: 12000, monthlyCharges: 0, annualRate: 5.5, minAmount: 10000, maxAmount: 500000, minDurationMonths: 12, maxDurationMonths: 84,
+      productVersion: 1, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', complete: true,
+      missingRequiredRequirementIds: [], requirements: [], analyses: [], complements: [], decisions: [], statusHistory: [],
+    });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.modalOpen).toBeTrue();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Garanties');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Salma Bennani');
+    fixture.componentInstance.closeDetailModal();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.modalOpen).toBeFalse();
+    expect(fixture.componentInstance.query).toBe('Salma');
+  });
+
+  it('keeps analyst Dossiers consultables modal read-only with Analyse tab for EN_COURS', () => {
+    Object.defineProperty(auth, 'user', { configurable: true, value: { role: 'analyste', id: 5 } });
+    auth.hasPermission.and.callFake(permission => ['UC-012', 'UC-013', 'UC-023', 'UC-028', 'UC-077'].includes(permission));
+    const fixture = TestBed.createComponent(DossiersPageComponent);
+    fixture.detectChanges();
+    http.expectOne(`${base}/dossiers?page=0&size=20`).flush({
+      content: [{ id: 19, reference: 'D-2026-000019', clientId: 8, clientName: 'Abdilah Molatay', productCode: 'DEMO_AUTO',
+        productLabel: 'Crédit auto', status: 'EN_COURS', requestedAmount: 100000, durationMonths: 60,
+        createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' }],
+      totalElements: 1, totalPages: 1, number: 0, size: 20,
+    });
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Dossiers consultables');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Abdilah Molatay');
+    (fixture.nativeElement.querySelector('button.icon-btn') as HTMLButtonElement).click();
+    http.expectOne(`${base}/dossiers/D-2026-000019`).flush({
+      id: 19, reference: 'D-2026-000019', status: 'EN_COURS', assignedAnalystUserId: 5, version: 'v1',
+      client: { id: 8, firstName: 'Abdilah', lastName: 'Molatay', nationalId: 'BW0000' },
+      productCode: 'DEMO_AUTO', productLabel: 'Crédit auto', productFamily: 'AUTO', requestedAmount: 100000, durationMonths: 60,
+      monthlyIncome: 15000, monthlyCharges: 0, annualRate: 5.5, minAmount: 10000, maxAmount: 500000, minDurationMonths: 12, maxDurationMonths: 84,
+      productVersion: 1, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', complete: true,
+      missingRequiredRequirementIds: [], requirements: [], analyses: [], complements: [], decisions: [], statusHistory: [],
+    });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.isReadOnlyConsultation).toBeTrue();
+    expect(fixture.componentInstance.sections.map(s => s.label)).toContain('Analyse');
+    expect(fixture.nativeElement.querySelector('button[title="Modifier le brouillon"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('button[title="Soumettre à l’analyse"]')).toBeNull();
   });
 });

@@ -3,15 +3,24 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../core/auth/auth.service';
-import { ToastComponent } from '../../shared/ui/ui-primitives.component';
+import { ToastComponent, StatusBadgeComponent } from '../../shared/ui/ui-primitives.component';
+import { FilterBarComponent, UiFilterOption } from '../../shared/ui/ui-data.component';
 import { ModalFormComponent, ConfirmDialogComponent } from '../../shared/ui/ui-dialog.component';
+import {
+  InstallmentAllocationComponent,
+  InstallmentAllocationRow,
+  InstallmentAllocationValue,
+  sumAllocationInterest,
+  sumAllocationPrincipal,
+  validateInstallmentAllocations,
+} from '../../shared/ui/ui-installment-allocation.component';
 import { CreditLifecycleApiService, CreditRecord, InstallmentRecord } from '../../core/services/credit-lifecycle-api.service';
 import { DossierApiService } from '../../core/services/dossier-api.service';
 
 @Component({
   selector: 'c360-credit-portfolio',
   standalone: true,
-  imports: [DatePipe, DecimalPipe, FormsModule, ToastComponent, ModalFormComponent, ConfirmDialogComponent],
+  imports: [DatePipe, DecimalPipe, FormsModule, ToastComponent, StatusBadgeComponent, FilterBarComponent, ModalFormComponent, ConfirmDialogComponent, InstallmentAllocationComponent],
   template: `
     <section class="heading">
       <div>
@@ -40,9 +49,23 @@ import { DossierApiService } from '../../core/services/dossier-api.service';
 
     @if (loading) {
       <p class="state" role="status">Chargement des crédits…</p>
-    } @else if (credits.length === 0) {
-      <section class="panel empty">Aucun crédit mis en place dans votre périmètre.</section>
     } @else {
+      <div class="filters-wrap">
+        <c360-filter-bar
+          searchPlaceholder="Client, référence crédit ou dossier..."
+          filterLabel="Statut"
+          [options]="statusOptions"
+          [queryValue]="searchQuery"
+          [filterValue]="statusFilter"
+          (apply)="onFilterApply($event)"
+        />
+      </div>
+
+      @if (credits.length === 0) {
+        <section class="panel empty">Aucun crédit mis en place dans votre périmètre.</section>
+      } @else if (filteredCredits.length === 0) {
+        <section class="panel empty">Aucun crédit ne correspond aux filtres sélectionnés.</section>
+      } @else {
       <!-- Desktop Data Table -->
       <section class="panel table-panel desktop-only">
         <div class="table-wrap">
@@ -50,31 +73,36 @@ import { DossierApiService } from '../../core/services/dossier-api.service';
             <thead>
               <tr>
                 <th>N° Contrat</th>
-                <th>Capital initial</th>
-                <th>Mensualité</th>
-                <th>Capital restant</th>
+                <th>Client</th>
+                <th class="num-col">Capital initial</th>
+                <th class="num-col">Mensualité</th>
+                <th class="num-col">Capital restant</th>
                 <th>Date de mise en place</th>
                 <th>Durée</th>
+                <th>Statut</th>
                 <th class="actions-col">Actions</th>
               </tr>
             </thead>
             <tbody>
-              @for (credit of credits; track credit.id) {
+              @for (credit of filteredCredits; track credit.id) {
                 <tr>
                   <td>
                     <div class="contract-cell">
                       <strong>{{ credit.reference }}</strong>
-                      <div class="contract-sub">
-                        <span>{{ credit.applicationReference }}</span>
-                        <span class="status-badge" [class.active]="credit.status === 'ACTIF'">{{ credit.status.replaceAll('_', ' ') }}</span>
-                      </div>
+                      <span class="contract-dossier">{{ credit.applicationReference }}</span>
                     </div>
                   </td>
-                  <td class="num-cell">{{ credit.principalAmount | number:'1.2-2' }} {{ credit.currency }}</td>
-                  <td class="num-cell">{{ credit.monthlyPayment | number:'1.2-2' }} {{ credit.currency }}</td>
-                  <td class="num-cell outstanding-cell"><strong>{{ credit.outstandingPrincipal | number:'1.2-2' }} {{ credit.currency }}</strong></td>
+                  <td>
+                    <span class="client-name">{{ credit.clientName || '—' }}</span>
+                  </td>
+                  <td class="num-cell num-col">{{ credit.principalAmount | number:'1.2-2' }} {{ credit.currency }}</td>
+                  <td class="num-cell num-col">{{ credit.monthlyPayment | number:'1.2-2' }} {{ credit.currency }}</td>
+                  <td class="num-cell num-col outstanding-cell"><strong>{{ credit.outstandingPrincipal | number:'1.2-2' }} {{ credit.currency }}</strong></td>
                   <td>{{ credit.disbursedOn | date:'mediumDate' }}</td>
                   <td>{{ credit.durationMonths }} mois</td>
+                  <td>
+                    <c360-status-badge [label]="creditStatusLabel(credit.status)" [tone]="creditStatusTone(credit.status)" />
+                  </td>
                   <td class="actions-col">
                     <button
                       class="icon-action"
@@ -100,15 +128,18 @@ import { DossierApiService } from '../../core/services/dossier-api.service';
 
       <!-- Mobile Compact Cards -->
       <div class="mobile-credit-cards mobile-only">
-        @for (credit of credits; track credit.id) {
+        @for (credit of filteredCredits; track credit.id) {
           <article class="credit-mobile-card">
             <header class="mobile-card-head">
               <div>
                 <p class="eyebrow">{{ credit.reference }}</p>
-                <h2>{{ credit.applicationReference }}</h2>
+                <h2>{{ credit.clientName || credit.applicationReference }}</h2>
+                @if (credit.clientName) {
+                  <p class="mobile-dossier-ref">{{ credit.applicationReference }}</p>
+                }
               </div>
               <div class="mobile-head-right">
-                <span class="status-badge" [class.active]="credit.status === 'ACTIF'">{{ credit.status.replaceAll('_', ' ') }}</span>
+                <c360-status-badge [label]="creditStatusLabel(credit.status)" [tone]="creditStatusTone(credit.status)" />
                 <button
                   class="icon-action"
                   type="button"
@@ -121,6 +152,7 @@ import { DossierApiService } from '../../core/services/dossier-api.service';
                     <path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z" />
                     <circle cx="12" cy="12" r="2.5" />
                   </svg>
+                  <span class="sr-only">Voir les détails</span>
                 </button>
               </div>
             </header>
@@ -133,13 +165,15 @@ import { DossierApiService } from '../../core/services/dossier-api.service';
           </article>
         }
       </div>
+      }
 
       @if (selected) {
         <c360-modal-form class="credit-details-dialog" size="xl" [open]="scheduleModalOpen" [title]="'Détails du crédit · ' + selected.applicationReference" eyebrow="Fiche de crédit" (dismiss)="closeSchedule()">
           <div modal-body class="details-body">
             <section class="detail-grid" aria-label="Informations du crédit">
               <div><span>Référence contrat</span><strong>{{ selected.reference }}</strong></div>
-              <div><span>Statut</span><strong>{{ selected.status.replaceAll('_', ' ') }}</strong></div>
+              <div><span>Client</span><strong>{{ selected.clientName || '—' }}</strong></div>
+              <div><span>Statut</span><strong>{{ creditStatusLabel(selected.status) }}</strong></div>
               <div><span>Capital initial</span><strong>{{ selected.principalAmount | number:'1.2-2' }} {{ selected.currency }}</strong></div>
               <div><span>Capital restant</span><strong>{{ selected.outstandingPrincipal | number:'1.2-2' }} {{ selected.currency }}</strong></div>
               <div><span>Mensualité</span><strong>{{ selected.monthlyPayment | number:'1.2-2' }} {{ selected.currency }}</strong></div>
@@ -188,28 +222,26 @@ import { DossierApiService } from '../../core/services/dossier-api.service';
         </c360-modal-form>
 
         @if (selected.status === 'ACTIF' && isResponsibleOrAdmin && auth.hasPermission('UC-040') && schedule.length > 0) {
-          <c360-modal-form class="payment-dialog" [open]="paymentFormOpen" title="Enregistrer un paiement simulé" eyebrow="Suivi du crédit" [busy]="paymentSaving" (dismiss)="closePaymentForm()">
-            <form modal-body id="repayment-form" (ngSubmit)="recordPayment(selected)">
+          <c360-modal-form class="payment-dialog" [open]="paymentFormOpen" title="Enregistrer un paiement simulé" eyebrow="Suivi du crédit" size="lg" [busy]="paymentSaving" (dismiss)="closePaymentForm()">
+            <form modal-body id="repayment-form" class="repayment-form" (ngSubmit)="recordPayment(selected)">
               <p class="hint">Un identifiant de suivi est généré automatiquement pour sécuriser les nouvelles tentatives.</p>
-              <div class="table-wrap">
-                <table>
-                  <thead><tr><th>Échéance</th><th>Principal affecté</th><th>Intérêts affectés</th></tr></thead>
-                  <tbody>
-                    @for (item of schedule; track item.number) {
-                      <tr>
-                        <td>{{ item.number }}</td>
-                        <td><input type="number" min="0" step="0.01" [name]="'principal' + item.number" [(ngModel)]="allocations[item.number].principalAmount"></td>
-                        <td><input type="number" min="0" step="0.01" [name]="'interest' + item.number" [(ngModel)]="allocations[item.number].interestAmount"></td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
+              <c360-installment-allocation
+                [installments]="paymentAllocationRows"
+                [allocations]="allocations"
+                [currency]="selected.currency || 'MAD'"
+                [showSettleNextButton]="true"
+                [disabled]="paymentSaving"
+                (allocationsChange)="onAllocationsChanged()"
+              />
+              <div class="financial-summary" aria-label="Totaux du paiement">
+                <div><span>Principal affecté</span><strong>{{ paymentPrincipalTotal | number:'1.2-2' }} {{ selected.currency || 'MAD' }}</strong></div>
+                <div><span>Intérêts affectés</span><strong>{{ paymentInterestTotal | number:'1.2-2' }} {{ selected.currency || 'MAD' }}</strong></div>
+                <div class="highlight"><span>Total du paiement</span><strong>{{ paymentAmount | number:'1.2-2' }} {{ selected.currency || 'MAD' }}</strong></div>
               </div>
-              <p>Montant calculé : {{ paymentAmount | number:'1.2-2' }} MAD</p>
             </form>
             <div modal-actions>
               <button type="button" [disabled]="paymentSaving" (click)="closePaymentForm()">Retour aux détails</button>
-              <button class="primary" type="submit" form="repayment-form" [disabled]="paymentSaving || paymentAmount <= 0">{{ paymentSaving ? 'Enregistrement...' : 'Enregistrer le paiement' }}</button>
+              <button class="primary" type="submit" form="repayment-form" [disabled]="paymentSaving || !isPaymentValid">{{ paymentSaving ? 'Enregistrement...' : 'Enregistrer le paiement' }}</button>
             </div>
           </c360-modal-form>
         }
@@ -222,18 +254,21 @@ import { DossierApiService } from '../../core/services/dossier-api.service';
     .heading h1{margin:.35rem 0;color:var(--text-primary);font-size:clamp(1.5rem,2.2vw,1.9rem);letter-spacing:-.035em}
     .heading p:last-child{margin:.4rem 0 0;color:var(--text-secondary);font-size:.86rem}
     .eyebrow{margin:0;color:var(--primary-text);font-size:.63rem;font-weight:700;letter-spacing:.1em}
+    .filters-wrap{margin-bottom:1rem}
     .panel{margin-bottom:1rem;padding:1.2rem;border:1px solid var(--border-default);border-radius:var(--radius-lg);background:var(--bg-surface);box-shadow:var(--shadow-sm)}
     .table-panel{padding:0;overflow:hidden}
     .table-panel .table-wrap{border:0;border-radius:0}
     .table-panel table{width:100%;border-collapse:collapse;font-size:.84rem;font-variant-numeric:tabular-nums}
-    .table-panel th,.table-panel td{padding:.85rem 1rem;border-bottom:1px solid var(--border-default);text-align:left;white-space:nowrap}
+    .table-panel th,.table-panel td{padding:.8rem .95rem;border-bottom:1px solid var(--border-default);text-align:left;white-space:nowrap}
     .table-panel th{background:var(--bg-surface-subtle);color:var(--text-secondary);font-size:.7rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase}
+    .table-panel th.num-col,.table-panel td.num-col{text-align:right}
     .table-panel tbody tr{transition:background-color var(--transition-fast)}
     .table-panel tbody tr:hover{background:var(--bg-surface-subtle)}
     .table-panel tbody tr:last-child td{border-bottom:0}
-    .contract-cell{display:grid;gap:.2rem}
+    .contract-cell{display:grid;gap:.15rem}
     .contract-cell strong{color:var(--text-primary);font-weight:600}
-    .contract-sub{display:flex;align-items:center;gap:.45rem;color:var(--text-muted);font-size:.74rem}
+    .contract-dossier{color:var(--text-muted);font-size:.74rem}
+    .client-name{color:var(--text-primary);font-weight:500}
     .num-cell{font-weight:500;color:var(--text-primary)}
     .outstanding-cell strong{color:var(--primary-text);font-weight:600}
     .actions-col{width:1%;text-align:right}
@@ -242,8 +277,7 @@ import { DossierApiService } from '../../core/services/dossier-api.service';
     .icon-action:focus-visible,.secondary:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
     .icon-action svg{width:1.05rem;height:1.05rem;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
     .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-    .status-badge{display:inline-flex;padding:.18rem .5rem;border:1px solid var(--border-default);border-radius:999px;background:var(--bg-surface-subtle);color:var(--text-secondary);font-size:.65rem;font-weight:700;letter-spacing:.04em}
-    .status-badge.active{border-color:var(--success-border);background:var(--success-soft);color:var(--success)}
+    .mobile-dossier-ref{margin:.15rem 0 0;color:var(--text-muted);font-size:.75rem}
     .mobile-credit-cards{display:none;gap:.75rem}
     .mobile-only{display:none}
     .credit-mobile-card{padding:1rem;border:1px solid var(--border-default);border-radius:var(--radius-lg);background:var(--bg-surface);box-shadow:var(--shadow-sm);display:grid;gap:.85rem}
@@ -260,6 +294,14 @@ import { DossierApiService } from '../../core/services/dossier-api.service';
     .detail-grid>div{display:grid;gap:.25rem;min-width:0;padding:.7rem .75rem;border:1px solid var(--border-default);border-radius:var(--radius-sm);background:var(--bg-surface-subtle)}
     .detail-grid span{color:var(--text-muted);font-size:.65rem}
     .detail-grid strong{overflow:hidden;color:var(--text-primary);font-size:.76rem;font-weight:600;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+    .repayment-form{display:grid;gap:.85rem}
+    .financial-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem}
+    .financial-summary>div{display:grid;gap:.2rem;padding:.65rem .75rem;border:1px solid var(--border-default);border-radius:var(--radius-sm);background:var(--bg-surface-subtle)}
+    .financial-summary span{color:var(--text-muted);font-size:.72rem;font-weight:600}
+    .financial-summary strong{color:var(--text-primary);font-size:.92rem;font-weight:700;font-variant-numeric:tabular-nums}
+    .financial-summary .highlight{border-color:var(--primary);background:var(--primary-soft)}
+    .financial-summary .highlight strong{color:var(--primary-text)}
+    @media(max-width:640px){.financial-summary{grid-template-columns:1fr}}
     .schedule-section{overflow:hidden;border:1px solid var(--border-default);border-radius:var(--radius-md)}
     .schedule-heading{display:flex;align-items:center;justify-content:space-between;gap:.8rem;padding:.75rem .85rem;border-bottom:1px solid var(--border-default);background:var(--bg-surface-subtle)}
     .schedule-heading h3{margin:.2rem 0 0;color:var(--text-primary);font-size:.88rem;letter-spacing:-.015em}
@@ -295,14 +337,78 @@ export class CreditPortfolioComponent implements OnInit {
   private readonly dossierApi = inject(DossierApiService);
   readonly auth = inject(AuthService);
   exporting = false;
+  searchQuery = '';
+  statusFilter = '';
+  readonly statusOptions: UiFilterOption[] = [
+    { value: 'ACTIF', label: 'Actif' },
+    { value: 'SOLDE', label: 'Soldé' },
+  ];
   get isResponsibleOrAdmin(): boolean { return ['responsable', 'administrateur'].includes(this.auth.user?.role ?? ''); }
   credits: CreditRecord[] = []; loading = false; scheduleLoading = false; error = '';
+  get filteredCredits(): CreditRecord[] {
+    const query = this.searchQuery.trim().toLocaleLowerCase('fr-FR');
+    return this.credits.filter(credit => {
+      if (this.statusFilter && credit.status !== this.statusFilter) return false;
+      if (!query) return true;
+      return (credit.clientName ?? '').toLocaleLowerCase('fr-FR').includes(query)
+        || credit.reference.toLocaleLowerCase('fr-FR').includes(query)
+        || credit.applicationReference.toLocaleLowerCase('fr-FR').includes(query);
+    });
+  }
+  onFilterApply(event: { query: string; filter: string }): void {
+    this.searchQuery = event.query;
+    this.statusFilter = event.filter;
+  }
+  creditStatusLabel(status: string): string {
+    if (status === 'ACTIF') return 'Actif';
+    if (status === 'SOLDE') return 'Soldé';
+    return status.replaceAll('_', ' ');
+  }
+  creditStatusTone(status: string): 'success' | 'info' | 'warning' | 'danger' | 'neutral' {
+    if (status === 'ACTIF') return 'success';
+    if (status === 'SOLDE') return 'info';
+    return 'neutral';
+  }
   selected: CreditRecord | null = null; schedule: InstallmentRecord[] = [];
-  allocations: Record<number, { principalAmount: number; interestAmount: number }> = {};
+  allocations: Record<number, InstallmentAllocationValue> = {};
   private paymentPayloadKey = '';
   paymentReference = ''; paymentSaving = false; successMessage = ''; paymentFormOpen = false; scheduleModalOpen = false;
   closeConfirmationOpen = false; closingCredit = false; creditToClose: CreditRecord | null = null;
-  get paymentAmount(): number { return Object.values(this.allocations).reduce((sum, a) => sum + Number(a.principalAmount || 0) + Number(a.interestAmount || 0), 0); }
+
+  get paymentAllocationRows(): InstallmentAllocationRow[] {
+    return this.schedule.map(row => ({
+      installmentNumber: row.number,
+      dueDate: row.dueDate,
+      principalRemaining: row.principalRemaining !== undefined
+        ? Number(row.principalRemaining)
+        : (row.status === 'PAYEE' ? 0 : Number(row.principalDue)),
+      interestRemaining: row.interestRemaining !== undefined
+        ? Number(row.interestRemaining)
+        : (row.status === 'PAYEE' ? 0 : Number(row.interestDue)),
+      status: row.status,
+    }));
+  }
+
+  get paymentPrincipalTotal(): number {
+    return sumAllocationPrincipal(this.paymentAllocationRows, this.allocations);
+  }
+
+  get paymentInterestTotal(): number {
+    return sumAllocationInterest(this.paymentAllocationRows, this.allocations);
+  }
+
+  get paymentAmount(): number {
+    return this.paymentPrincipalTotal + this.paymentInterestTotal;
+  }
+
+  get isPaymentValid(): boolean {
+    const validation = validateInstallmentAllocations(this.paymentAllocationRows, this.allocations);
+    return validation.valid && this.paymentAmount > 0;
+  }
+
+  onAllocationsChanged(): void {
+    this.error = '';
+  }
   ngOnInit(): void { this.load(); }
   load(): void { this.loading = true; this.error = ''; this.api.credits().subscribe({ next: value => { this.credits = value; this.loading = false; }, error: e => { this.loading = false; this.error = this.message(e); } }); }
   loadSchedule(credit: CreditRecord): void {
@@ -320,8 +426,13 @@ export class CreditPortfolioComponent implements OnInit {
   installmentStatusLabel(status: string): string { const labels: Record<string, string> = { A_PAYER: 'À payer', PAYEE: 'Payée', PARTIELLEMENT_PAYEE: 'Partiellement payée' }; return labels[status] ?? status.replaceAll('_', ' ').toLocaleLowerCase('fr-FR'); }
   canClose(credit: CreditRecord): boolean { return Number(credit.outstandingPrincipal) === 0; }
   recordPayment(credit: CreditRecord): void {
+    const validation = validateInstallmentAllocations(this.paymentAllocationRows, this.allocations);
+    if (!validation.valid || this.paymentSaving) {
+      this.error = validation.errorMessage || 'Saisissez au moins une affectation positive avant d’enregistrer le paiement.';
+      return;
+    }
     const allocations = Object.entries(this.allocations).map(([number, value]) => ({ installmentNumber: Number(number), principalAmount: Number(value.principalAmount), interestAmount: Number(value.interestAmount) })).filter(value => value.principalAmount > 0 || value.interestAmount > 0);
-    if (!allocations.length || this.paymentSaving) { this.error = 'Saisissez au moins une affectation positive avant d’enregistrer le paiement.'; return; }
+    if (!allocations.length) { this.error = 'Saisissez au moins une affectation positive avant d’enregistrer le paiement.'; return; }
     const payloadKey = JSON.stringify({ credit: credit.reference, allocations });
     if (payloadKey !== this.paymentPayloadKey) { this.paymentPayloadKey = payloadKey; this.paymentReference = `PAY-${crypto.randomUUID().replaceAll('-', '').slice(0, 24).toUpperCase()}`; }
     this.paymentSaving = true;

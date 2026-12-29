@@ -100,10 +100,6 @@ import { WORKSPACE_NAVIGATION, WorkspaceNavigationGroup, WorkspaceNavigationItem
         <header class="workspace-header">
           <div class="navbar-left">
             <div class="navbar-title-block">
-              <div class="navbar-title-row">
-                <span class="navbar-eyebrow">ESPACE {{ roleLabel }}</span>
-                <span class="navbar-page-title">{{ pageTitle }}</span>
-              </div>
               <nav class="breadcrumbs" aria-label="Fil d’Ariane">
                 @for (crumb of breadcrumbs; track crumb.label; let last = $last) {
                   @if (crumb.path && !last) {
@@ -116,6 +112,12 @@ import { WORKSPACE_NAVIGATION, WorkspaceNavigationGroup, WorkspaceNavigationItem
                   }
                 }
               </nav>
+              <div class="navbar-title-row">
+                <span class="navbar-page-title">{{ pageTitle }}</span>
+                @if (secondaryReference) {
+                  <span class="navbar-ref-badge">{{ secondaryReference }}</span>
+                }
+              </div>
             </div>
           </div>
 
@@ -146,10 +148,7 @@ import { WORKSPACE_NAVIGATION, WorkspaceNavigationGroup, WorkspaceNavigationItem
                 (click)="profileMenuOpen = !profileMenuOpen"
               >
                 <span class="avatar" aria-hidden="true">{{ userInitials }}</span>
-                <span class="user-meta">
-                  <strong>{{ auth.user?.fullName }}</strong>
-                  <small>{{ auth.user?.email }}</small>
-                </span>
+                <span class="user-name">{{ displayUserName }}</span>
                 <svg class="chevron-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
               </button>
 
@@ -415,34 +414,48 @@ import { WORKSPACE_NAVIGATION, WorkspaceNavigationGroup, WorkspaceNavigationItem
       position: sticky;
       top: 0;
       z-index: 40;
-      min-height: 3.75rem;
+      height: 4rem;
+      min-height: 4rem;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 1rem;
-      padding: 0.5rem clamp(1rem, 2vw, 1.75rem);
+      padding: 0 clamp(1rem, 2vw, 1.75rem);
       background: var(--bg-surface);
       border-bottom: 1px solid var(--border-default);
-      box-shadow: var(--shadow-sm);
     }
-    .navbar-left { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
-    .navbar-title-block { display: grid; gap: 0.1rem; min-width: 0; }
-    .navbar-title-row { display: flex; align-items: baseline; gap: 0.5rem; min-width: 0; }
-    .navbar-eyebrow { font-size: 0.65rem; font-weight: 700; letter-spacing: 0.08em; color: var(--primary-text); flex: none; }
+    .navbar-left { display: flex; align-items: center; gap: 0.75rem; min-width: 0; flex: 1 1 auto; }
+    .navbar-title-block { display: grid; gap: 0.08rem; min-width: 0; }
+    .navbar-title-row { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
     .navbar-page-title {
       margin: 0;
       color: var(--text-primary);
-      font-size: 1rem;
-      font-weight: 600;
+      font-size: 0.98rem;
+      font-weight: 700;
       letter-spacing: -0.015em;
+      line-height: 1.25;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .breadcrumbs { display: flex; align-items: center; gap: 0.4rem; color: var(--text-muted); font-size: 0.75rem; flex-wrap: wrap; }
+    .navbar-ref-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.12rem 0.5rem;
+      border: 1px solid var(--border-default);
+      border-radius: 999px;
+      background: var(--bg-surface-subtle);
+      color: var(--text-secondary);
+      font-size: 0.72rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      flex: none;
+    }
+    .breadcrumbs { display: flex; align-items: center; gap: 0.35rem; color: var(--text-muted); font-size: 0.72rem; line-height: 1.2; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .breadcrumbs a { color: var(--text-secondary); text-decoration: none; transition: color var(--transition-fast); }
     .breadcrumbs a:hover { color: var(--primary-text); text-decoration: underline; }
-    .breadcrumbs [aria-current="page"] { color: var(--text-primary); font-weight: 600; }
+    .breadcrumbs [aria-current="page"] { color: var(--text-secondary); font-weight: 500; }
     .separator { color: var(--text-muted); }
 
     /* Header Actions & Profile Dropdown */
@@ -464,35 +477,41 @@ import { WORKSPACE_NAVIGATION, WorkspaceNavigationGroup, WorkspaceNavigationItem
 
     .profile-menu-root { position: relative; }
     .profile-trigger {
-      display: flex;
+      display: inline-flex;
       align-items: center;
-      gap: 0.5rem;
-      min-height: 2.25rem;
-      padding: 0.25rem 0.5rem;
-      border: 1px solid var(--border-default);
+      gap: 6px;
+      height: 36px;
+      min-height: 36px;
+      padding: 0 8px;
+      border: 1px solid transparent;
       border-radius: var(--radius-sm);
-      background: var(--bg-surface);
+      background: transparent;
       color: var(--text-primary);
       cursor: pointer;
       transition: background-color var(--transition-fast), border-color var(--transition-fast);
     }
-    .profile-trigger:hover { background: var(--bg-surface-subtle); border-color: var(--border-strong); }
+    .profile-trigger:hover, .profile-trigger[aria-expanded="true"] { background: var(--bg-surface-subtle); border-color: var(--border-default); }
     .avatar {
       display: grid;
       place-items: center;
-      width: 1.85rem;
-      height: 1.85rem;
+      width: 28px;
+      height: 28px;
       border: 1px solid var(--info-border);
       border-radius: 50%;
       background: var(--primary-soft);
       color: var(--primary-text);
-      font-size: 0.72rem;
+      font-size: 11px;
       font-weight: 700;
+      flex: none;
     }
-    .user-meta { display: grid; max-width: 10rem; text-align: left; }
-    .user-meta strong { font-size: 0.78rem; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .user-meta small { font-size: 0.68rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .chevron-icon { width: 0.9rem; height: 0.9rem; fill: none; stroke: var(--text-muted); stroke-width: 2; }
+    .user-name {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+    .chevron-icon { width: 14px; height: 14px; fill: none; stroke: var(--text-muted); stroke-width: 2; flex: none; }
+    @media (max-width: 640px) { .user-name, .navbar-ref-badge { display: none; } }
 
     .profile-dropdown {
       position: absolute;
@@ -647,8 +666,23 @@ export class ClientLayoutComponent {
     }
   }
 
+  get displayUserName(): string {
+    const raw = (this.auth.user?.fullName ?? '').trim();
+    const roleMap: Record<string, string> = {
+      conseiller: 'Conseiller',
+      analyste: 'Analyste',
+      responsable: 'Responsable',
+      administrateur: 'Administrateur',
+    };
+    const roleFallback = roleMap[this.auth.user?.role ?? ''] ?? 'Utilisateur';
+    if (!raw || /^compte\s+de\s+d[ée]monstration\b/i.test(raw)) {
+      return roleFallback;
+    }
+    return raw;
+  }
+
   get userInitials(): string {
-    return (this.auth.user?.fullName ?? this.auth.user?.email ?? 'C360')
+    return (this.displayUserName || this.auth.user?.email || 'C360')
       .trim()
       .split(/[\s@._-]+/)
       .filter(Boolean)
@@ -668,8 +702,30 @@ export class ClientLayoutComponent {
   }
 
   get pageTitle(): string {
+    const url = this.router.url.split('?')[0].replace(/\/$/, '') || '/';
+    const parts = url.split('/').filter(Boolean);
+    if (parts[0] === 'home' || (parts[0] === 'admin' && parts[1] === 'dashboard')) return 'Tableau de bord';
+    if (parts[0] === 'dossiers' && parts[1] && parts[1] !== 'nouveau') {
+      return parts[2] === 'garanties' ? 'Garanties du dossier' : 'Détail du dossier';
+    }
+    if (parts[0] === 'analyses' && parts[1] === 'dossier') return 'Instruction du dossier';
+    if (parts[0] === 'recharges') return 'Recharges de crédit';
+    if (parts[0] === 'mainlevees') return 'Garanties et mainlevées';
+    if (parts[0] === 'assurances') return 'Assurances emprunteur';
     const crumbs = this.breadcrumbs;
     return crumbs[crumbs.length - 1]?.label ?? 'CRÉDIT 360°';
+  }
+
+  get secondaryReference(): string {
+    const url = this.router.url.split('?')[0].replace(/\/$/, '') || '/';
+    const parts = url.split('/').filter(Boolean);
+    if (parts[0] === 'dossiers' && parts[1] && parts[1] !== 'nouveau') {
+      return decodeURIComponent(parts[1]);
+    }
+    if (parts[0] === 'analyses' && parts[1] === 'dossier' && parts[2]) {
+      return decodeURIComponent(parts[2]);
+    }
+    return '';
   }
 
   get breadcrumbs(): { label: string; path?: string }[] {

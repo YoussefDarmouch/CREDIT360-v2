@@ -99,4 +99,31 @@ describe('AnalysisWorkspaceComponent guarantee decision flow', () => {
     expect(analysisApi.release).toHaveBeenCalledWith('APP-41', 'AQID');
     expect(fixture.componentInstance.success).toContain('libéré');
   });
+
+  it('separates sufficient financial authorization from ineligible analysis in the decision panel', () => {
+    const fixture = TestBed.createComponent(AnalysisWorkspaceComponent);
+    fixture.detectChanges();
+    const ws = fixture.componentInstance;
+    ws.detail = {
+      ...ws.detail!,
+      status: 'EN_ATTENTE_DECISION',
+      requestedAmount: 100000,
+      analyses: [{
+        id: 1, revisionNumber: 1, debtRatio: '55.00', estimatedMonthlyPayment: '3000.00',
+        repaymentCapacity: '2000.00', eligible: false, observations: null, completed: true, analyzedAt: '2026-01-01T00:00:00Z',
+      }],
+    };
+    ws.authorization = {
+      authorized: false, currentRole: 'ANALYSTE', requiredRole: null,
+      minimumAmount: 0, maximumAmount: 500000, reason: "Le dossier n'est pas prêt pour une décision.",
+    };
+    ws.activeDetailSection = 'dossier-decisions';
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Habilitation suffisante');
+    expect(text).toContain('Dossier non éligible');
+    expect(text).toContain('non-éligibilité du dossier');
+    expect(text).not.toContain('Préparer la validation');
+  });
 });

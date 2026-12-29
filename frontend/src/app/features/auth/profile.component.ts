@@ -2,10 +2,14 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { catchError, of } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { DossierApiService, DossierSummary } from '../../core/services/dossier-api.service';
+import { NotificationModalService } from '../../core/services/notification-modal.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { WorkflowNotification, WorkflowNotificationApiService } from '../../core/services/workflow-notification-api.service';
+import { AnalysisWorkspaceComponent } from '../dossiers/analysis-workspace.component';
+import { DossiersPageComponent } from '../dossiers/dossiers-page.component';
 
 interface CalendarDay {
   day: number | null;
@@ -23,7 +27,7 @@ interface ChartBar {
 @Component({
   selector: 'c360-profile',
   standalone: true,
-  imports: [RouterLink, DatePipe, DecimalPipe, FormsModule],
+  imports: [RouterLink, DatePipe, DecimalPipe, FormsModule, AnalysisWorkspaceComponent, DossiersPageComponent],
   template: `
     <div class="profile-page">
       <!-- Topbar -->
@@ -208,7 +212,7 @@ interface ChartBar {
                 <span class="title-dot"></span>
                 <h2>MES TÂCHES</h2>
               </div>
-              <span class="count-badge">{{ filteredTasks.length }}</span>
+              <span class="count-badge">{{ taskCountForFilter }}</span>
             </div>
 
             <div class="task-filters">
@@ -218,15 +222,17 @@ interface ChartBar {
               <button type="button" [class.active]="taskFilter === 'done'" (click)="taskFilter = 'done'">Terminées</button>
             </div>
 
-            @if (!filteredTasks.length) {
+            @if (tasksError) {
+              <p class="empty-note">Impossible de charger les tâches pour le moment.</p>
+            } @else if (!filteredTasks.length) {
               <p class="empty-note">Aucune tâche dans cette catégorie.</p>
             } @else {
               <div class="task-list">
                 @for (t of filteredTasks.slice(0, 6); track t.id) {
-                  <a class="task-item" [routerLink]="dossierRoute(t.reference)">
+                  <button type="button" class="task-item" (click)="openTaskDossier(t.reference)">
                     <strong>{{ t.reference }} · {{ t.clientName }}</strong>
                     <span>{{ statusLabel(t.status) }} · {{ t.requestedAmount | number:'1.0-0' }} MAD</span>
-                  </a>
+                  </button>
                 }
               </div>
             }
@@ -234,6 +240,12 @@ interface ChartBar {
         </div>
       </main>
     </div>
+
+    @if (usesAnalysisModal) {
+      <c360-analysis-workspace [modalOnly]="true" />
+    } @else {
+      <c360-dossiers-page [modalOnly]="true" />
+    }
   `,
   styles: [`
     :host { display: block; min-height: 100vh; background: var(--bg-canvas); color: var(--text-primary); font-family: var(--ds-font-family); }
@@ -298,7 +310,8 @@ interface ChartBar {
     .task-filters button { padding: 0.25rem 0.6rem; border: 1px solid var(--border-default); border-radius: 999px; background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: 0.72rem; font-weight: 600; cursor: pointer; }
     .task-filters button.active { background: var(--primary); border-color: var(--primary); color: #FFFFFF; }
     .task-list { display: grid; gap: 0.5rem; min-width: 0; }
-    .task-item { display: grid; gap: 0.15rem; min-width: 0; padding: 0.55rem 0.65rem; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface-subtle); text-decoration: none; }
+    .task-item { display: grid; gap: 0.15rem; width: 100%; min-width: 0; padding: 0.55rem 0.65rem; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface-subtle); text-align: left; font: inherit; cursor: pointer; transition: border-color 0.15s ease; }
+    .task-item:hover { border-color: var(--primary); }
     .task-item strong { color: var(--text-primary); font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .task-item span { color: var(--text-secondary); font-size: 0.72rem; text-transform: capitalize; }
     .empty-note { margin: 0; color: var(--text-muted); font-size: 0.8rem; text-align: center; padding: 1rem 0; }
@@ -312,6 +325,7 @@ export class ProfileComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly dossiers = inject(DossierApiService);
   private readonly notificationApi = inject(WorkflowNotificationApiService);
+  private readonly notificationModal = inject(NotificationModalService);
 
   centerTab: 'chart' | 'permissions' = 'chart';
   taskFilter: 'all' | 'todo' | 'progress' | 'done' = 'all';
@@ -320,25 +334,38 @@ export class ProfileComponent implements OnInit {
   viewDate = new Date();
 
   agendaDossiers: DossierSummary[] = [];
+  statusSummary: Record<string, number> = {};
   notifications: WorkflowNotification[] = [];
+  totalUnreadNotifications: number | null = null;
+  tasksError = false;
 
   ngOnInit(): void {
-    if (this.auth.hasPermission('UC-012')) {
-      this.dossiers.list('', '', 0, 50).subscribe({
-        next: page => { this.agendaDossiers = page.content; },
-        error: () => { /* non-blocking */ },
-      });
-    }
+    this.loadTasks();
     if (this.auth.hasPermission('UC-058')) {
       this.notificationApi.list().subscribe({
         next: page => { this.notifications = page.content; },
         error: () => { /* non-blocking */ },
       });
+      this.notificationApi.unreadCount().pipe(catchError(() => of(null))).subscribe(res => {
+        if (res) this.totalUnreadNotifications = res.unreadCount;
+      });
     }
   }
 
+  loadTasks(): void {
+    if (!this.auth.hasPermission('UC-012')) return;
+    this.tasksError = false;
+    this.dossiers.list('', '', 0, 12).subscribe({
+      next: page => { this.agendaDossiers = page.content; },
+      error: () => { this.tasksError = true; },
+    });
+    this.dossiers.summary().pipe(catchError(() => of(null))).subscribe(summary => {
+      if (summary) this.statusSummary = summary;
+    });
+  }
+
   get unreadNotificationsCount(): number {
-    return this.notifications.filter(n => !n.read).length;
+    return this.totalUnreadNotifications ?? this.notifications.filter(n => !n.read).length;
   }
 
   get initials(): string {
@@ -356,7 +383,26 @@ export class ProfileComponent implements OnInit {
     return (this.auth.user?.permissions ?? []).filter(p => !q || p.toUpperCase().includes(q));
   }
 
+  get taskCountForFilter(): number {
+    const summaryEntries = Object.entries(this.statusSummary);
+    if (!summaryEntries.length) return this.filteredTasks.length;
+    const sumStatuses = (statuses: string[]) => statuses.reduce((s, st) => s + Number(this.statusSummary[st] ?? 0), 0);
+    if (this.taskFilter === 'todo') return sumStatuses(['A_COMPLETER', 'COMPLEMENT_REQUIS', 'SOUMIS']);
+    if (this.taskFilter === 'progress') return sumStatuses(['EN_COURS', 'EN_ANALYSE', 'EN_ATTENTE_DECISION', 'ACCEPTE']);
+    if (this.taskFilter === 'done') return sumStatuses(['SIGNE', 'MIS_EN_PLACE', 'SOLDE', 'REFUSE', 'ANNULE']);
+    return summaryEntries.reduce((s, [, count]) => s + Number(count ?? 0), 0);
+  }
+
   get chartBars(): ChartBar[] {
+    const summaryEntries = Object.entries(this.statusSummary).filter(([, count]) => count > 0);
+    if (summaryEntries.length) {
+      const max = Math.max(...summaryEntries.map(([, c]) => c), 1);
+      return summaryEntries.slice(0, 6).map(([status, count]) => ({
+        label: this.statusLabel(status),
+        count,
+        percent: Math.round((count / max) * 100),
+      }));
+    }
     if (!this.agendaDossiers.length) return [];
     const counts = new Map<string, number>();
     for (const d of this.agendaDossiers) {
@@ -412,12 +458,17 @@ export class ProfileComponent implements OnInit {
     this.selectedDate = this.selectedDate === isoDate ? '' : isoDate;
   }
 
-  dossierRoute(reference: string): string[] {
+  get usesAnalysisModal(): boolean {
     const role = this.auth.user?.role;
-    if ((role === 'analyste' || role === 'responsable') && this.auth.hasPermission('UC-023')) {
-      return ['/analyses/dossier', reference];
-    }
-    return ['/dossiers', reference];
+    return (role === 'analyste' || role === 'responsable') && this.auth.hasPermission('UC-023');
+  }
+
+  openTaskDossier(reference: string): void {
+    this.notificationModal.requestOpen({
+      target: 'dossier',
+      reference,
+      tab: 'dossier-information',
+    });
   }
 
   statusLabel(status: string): string {

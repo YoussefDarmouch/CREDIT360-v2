@@ -1,20 +1,21 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NgForm } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ClientApiService, ClientRecord } from '../../core/services/client-api.service';
 import { CreditProduct, SimulationApiService, SimulationInput, SimulationRecord } from '../../core/services/simulation-api.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { ModalFormComponent } from '../../shared/ui/ui-dialog.component';
-import { ToastComponent } from '../../shared/ui/ui-primitives.component';
+import { StatusBadgeComponent, ToastComponent } from '../../shared/ui/ui-primitives.component';
+import { DetailTab, DetailTabsComponent } from '../../shared/ui/ui-workflow.component';
 
 @Component({
   selector: 'c360-simulation-page',
   standalone: true,
-  imports: [FormsModule, DatePipe, DecimalPipe, RouterLink, ModalFormComponent, ToastComponent],
+  imports: [FormsModule, DatePipe, ModalFormComponent, ToastComponent, StatusBadgeComponent, DetailTabsComponent],
   template: `
     <section class="heading"><div><p class="eyebrow">ÉTUDE INDICATIVE</p><h1>Simulations de crédit</h1><p>Estimation enregistrée à partir du catalogue actif. Une simulation éligible ne vaut pas décision d’octroi.</p></div>@if (canCreateSimulation) { <div class="simulation-actions"><button class="primary" type="button" (click)="formOpen=true">Nouvelle simulation</button></div> }</section>
     @if (error) { <div class="notice error" role="alert">{{ error }}</div> }
@@ -77,13 +78,139 @@ import { ToastComponent } from '../../shared/ui/ui-primitives.component';
       @if (historyLoading) { <p class="state" aria-live="polite">Chargement de l’historique…</p> }
       @else if (historyError) { <p class="field-error" role="alert">{{ historyError }}</p> }
       @else if (history.length === 0) { <p class="empty">Aucune simulation enregistrée pour le moment.</p> }
-      @else { <div class="table-wrap"><table><thead><tr><th>Produit</th><th>Montant</th><th>Durée</th><th>Mensualité</th><th>Endettement</th><th>Résultat</th><th>Date</th><th>Fiche</th></tr></thead><tbody>
-        @for (item of history; track item.id) { <tr><td>{{ item.productLabel }}<small>{{ item.productCode }} · {{ item.annualRate }} %</small></td><td>{{ item.principalAmount }} MAD</td><td>{{ item.durationMonths }} mois</td><td>{{ item.monthlyPayment }} MAD</td><td>{{ item.debtRatio | number:'1.2-2' }} %</td><td><span class="badge" [class.eligible]="item.eligible" [class.ineligible]="!item.eligible">{{ item.eligible ? 'Éligible*' : 'Non éligible' }}</span></td><td>{{ item.createdAt | date:'short' }}</td><td><a class="text-action" [routerLink]="['/simulations', item.id]">Consulter</a></td></tr> }
-      </tbody></table></div><p class="footnote">* Éligibilité indicative, sans valeur de décision d’octroi.</p> }
+      @else {
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Produit</th>
+                <th>Client</th>
+                <th class="num">Montant</th>
+                <th>Durée</th>
+                <th class="num">Mensualité</th>
+                <th class="num">Endettement</th>
+                <th>Résultat</th>
+                <th>Date</th>
+                <th class="actions-col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of history; track item.id) {
+                <tr>
+                  <td>
+                    {{ item.productLabel }}
+                    <small>{{ item.productCode }} · {{ formatAmount(item.annualRate) }} %</small>
+                  </td>
+                  <td>{{ clientNameFor(item) }}</td>
+                  <td class="num">{{ formatAmount(item.principalAmount) }} MAD</td>
+                  <td>{{ item.durationMonths }} mois</td>
+                  <td class="num">{{ formatAmount(item.monthlyPayment) }} MAD</td>
+                  <td class="num">{{ formatAmount(item.debtRatio) }} %</td>
+                  <td>
+                    <c360-status-badge
+                      [label]="item.eligible ? 'Éligible*' : 'Non éligible'"
+                      [tone]="item.eligible ? 'success' : 'danger'"
+                    />
+                  </td>
+                  <td>{{ item.createdAt | date:'short' }}</td>
+                  <td class="actions-col">
+                    <button
+                      type="button"
+                      class="icon-btn"
+                      title="Voir les détails"
+                      [attr.aria-label]="'Voir les détails de la simulation ' + item.id"
+                      (click)="openDetailModal(item)"
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="footnote">* Éligibilité indicative, sans valeur de décision d’octroi.</p>
+      }
     </section>
+
+    <!-- Simulation Detail Modal -->
+    <c360-modal-form
+      [open]="!!selectedSimulation"
+      eyebrow="ÉTUDE INDICATIVE"
+      [title]="selectedSimulation?.productLabel ?? 'Détail de la simulation'"
+      size="lg"
+      (dismiss)="closeDetailModal()"
+    >
+      <div modal-body class="sim-modal-body">
+        @if (selectedSimulation; as sim) {
+          <div class="modal-status-row">
+            <span class="modal-meta-text">
+              {{ clientNameFor(sim) }} · Enregistrée le {{ sim.createdAt | date:'medium' }}
+            </span>
+            <c360-status-badge
+              [label]="sim.eligible ? 'Éligible*' : 'Non éligible'"
+              [tone]="sim.eligible ? 'success' : 'danger'"
+            />
+          </div>
+
+          <c360-detail-tabs [tabs]="detailTabs" [activeId]="activeDetailTab" (activeIdChange)="activeDetailTab = $event" />
+
+          @if (activeDetailTab === 'results') {
+            <div class="sim-metrics" aria-label="Résultats estimatifs">
+              <article>
+                <span>Mensualité estimée</span>
+                <strong>{{ formatAmount(sim.monthlyPayment) }} MAD</strong>
+              </article>
+              <article>
+                <span>Total à rembourser</span>
+                <strong>{{ formatAmount(sim.totalCost) }} MAD</strong>
+              </article>
+              <article>
+                <span>Coût des intérêts</span>
+                <strong>{{ formatAmount(sim.interestCost) }} MAD</strong>
+              </article>
+              <article>
+                <span>Taux d’endettement</span>
+                <strong>{{ formatAmount(sim.debtRatio) }} %</strong>
+              </article>
+            </div>
+
+            @if (!sim.eligible && sim.ineligibilityReason) {
+              <p class="notice warning" role="status">
+                <strong>Motif de non-éligibilité :</strong> {{ sim.ineligibilityReason }}
+              </p>
+            } @else if (sim.eligible) {
+              <p class="footnote">* Éligibilité indicative, sans valeur de décision d’octroi.</p>
+            }
+          }
+
+          @if (activeDetailTab === 'params') {
+            <dl class="sim-params-grid">
+              <div><dt>Produit</dt><dd>{{ sim.productLabel }}</dd></div>
+              <div><dt>Client associé</dt><dd>{{ clientNameFor(sim) }}</dd></div>
+              <div><dt>Montant demandé</dt><dd>{{ formatAmount(sim.principalAmount) }} MAD</dd></div>
+              <div><dt>Durée</dt><dd>{{ sim.durationMonths }} mois</dd></div>
+              <div><dt>Taux nominal annuel</dt><dd>{{ formatAmount(sim.annualRate) }} %</dd></div>
+              <div><dt>Revenu mensuel net</dt><dd>{{ formatAmount(sim.monthlyIncome) }} MAD</dd></div>
+              <div><dt>Charges mensuelles</dt><dd>{{ formatAmount(sim.monthlyCharges) }} MAD</dd></div>
+              <div><dt>Date d’enregistrement</dt><dd>{{ sim.createdAt | date:'medium' }}</dd></div>
+            </dl>
+          }
+        }
+      </div>
+      <div modal-actions>
+        @if (canCreateDossier) {
+          <button type="button" class="primary" (click)="createDossierFromSimulation()">Créer un dossier</button>
+        }
+        <button type="button" class="secondary" (click)="closeDetailModal()">Fermer</button>
+      </div>
+    </c360-modal-form>
   `,
   styles: [`
-    :host{display:block}.heading{display:flex;justify-content:space-between;align-items:flex-end;gap:1rem;flex-wrap:wrap;margin:0 0 1.3rem}.heading h1{margin:.25rem 0;color:var(--text-primary);font-size:clamp(1.5rem,3vw,2rem)}.heading p:last-child{margin:.45rem 0 0;color:var(--text-secondary)}.eyebrow{margin:0;color:var(--primary-text);font-size:.7rem;font-weight:700;letter-spacing:.1em}h2{margin:.2rem 0 1rem;color:var(--text-primary);font-size:1.2rem}.panel{margin:0 0 1rem;padding:clamp(1rem,2vw,1.5rem);border:1px solid var(--border-default);border-radius:var(--radius-lg);background:var(--bg-surface);box-shadow:var(--shadow-sm)}.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:.9rem;margin-bottom:1rem}.form-grid label{display:block;color:var(--text-secondary);font-size:.84rem;font-weight:600}.form-grid input,.form-grid select{display:block;width:100%;min-width:0;min-height:2.55rem;margin-top:.35rem;padding:.5rem .7rem;border:1px solid var(--border-default);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--text-primary);font:inherit}.form-grid small,.field-note{color:var(--text-muted);font-size:.74rem;font-weight:400}.product-summary{display:grid;gap:.3rem;padding:.75rem;border:1px solid var(--border-default);border-radius:var(--radius-md);background:var(--bg-surface-subtle);color:var(--text-secondary);font-size:.8rem}.product-summary strong{color:var(--text-primary)}.primary,.secondary{min-height:2.5rem;padding:.6rem .9rem;border:1px solid var(--border-default);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--text-primary);font:inherit;font-weight:600;cursor:pointer}.secondary:hover:not(:disabled){border-color:var(--border-strong);background:var(--bg-surface-subtle)}.primary{border-color:var(--primary);background:var(--primary);color:var(--text-on-primary)}.primary:hover:not(:disabled){background:var(--primary-hover)}button:disabled{opacity:.55;cursor:not-allowed}.section-heading,.result-heading{display:flex;justify-content:space-between;align-items:center;gap:1rem}.section-heading h2{margin:.2rem 0 0}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.7rem;margin-top:1rem}.metrics div{display:grid;gap:.35rem;padding:.9rem;border:1px solid var(--border-default);border-radius:var(--radius-md);background:var(--bg-surface-subtle)}.metrics span{color:var(--text-secondary);font-size:.78rem}.metrics strong{color:var(--text-primary);font-size:1.12rem}.badge{display:inline-flex;padding:.3rem .55rem;border-radius:999px;background:var(--warning-soft);color:var(--warning);font-size:.72rem;font-weight:700;white-space:nowrap}.badge.eligible{background:var(--success-soft);color:var(--success)}.badge.ineligible{background:var(--danger-soft);color:var(--danger)}.table-wrap{overflow:auto;margin-top:.8rem}table{width:100%;border-collapse:collapse;text-align:left;font-size:.82rem}th,td{padding:.7rem .55rem;border-bottom:1px solid var(--border-default);white-space:nowrap}th{background:var(--bg-surface-subtle);color:var(--text-secondary);font-size:.68rem;text-transform:uppercase;letter-spacing:.04em}td{color:var(--text-primary)}td small{display:block;margin-top:.2rem;color:var(--text-muted);font-size:.72rem}.state,.empty{padding:1.2rem;text-align:center;color:var(--text-muted)}.field-error{color:var(--danger)}.notice{margin:0 0 1rem;padding:.75rem 1rem;border-radius:var(--radius-sm)}.notice.error{color:var(--danger);background:var(--danger-soft)}.notice.success{color:var(--success);background:var(--success-soft)}.footnote{color:var(--text-muted);font-size:.75rem}@media(max-width:640px){.section-heading,.result-heading{align-items:flex-start;flex-direction:column}.metrics{grid-template-columns:1fr 1fr}}
+    :host{display:block}.heading{display:flex;justify-content:space-between;align-items:flex-end;gap:1rem;flex-wrap:wrap;margin:0 0 1.3rem}.heading h1{margin:.25rem 0;color:var(--text-primary);font-size:clamp(1.5rem,3vw,2rem)}.heading p:last-child{margin:.45rem 0 0;color:var(--text-secondary)}.eyebrow{margin:0;color:var(--primary-text);font-size:.7rem;font-weight:700;letter-spacing:.1em}h2{margin:.2rem 0 1rem;color:var(--text-primary);font-size:1.2rem}.panel{margin:0 0 1rem;padding:clamp(1rem,2vw,1.5rem);border:1px solid var(--border-default);border-radius:var(--radius-lg);background:var(--bg-surface);box-shadow:var(--shadow-sm)}.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:.9rem;margin-bottom:1rem}.form-grid label{display:block;color:var(--text-secondary);font-size:.84rem;font-weight:600}.form-grid input,.form-grid select{display:block;width:100%;min-width:0;min-height:2.55rem;margin-top:.35rem;padding:.5rem .7rem;border:1px solid var(--border-default);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--text-primary);font:inherit}.form-grid small,.field-note{color:var(--text-muted);font-size:.74rem;font-weight:400}.product-summary{display:grid;gap:.3rem;padding:.75rem;border:1px solid var(--border-default);border-radius:var(--radius-md);background:var(--bg-surface-subtle);color:var(--text-secondary);font-size:.8rem}.product-summary strong{color:var(--text-primary)}.primary,.secondary{min-height:2.5rem;padding:.6rem .9rem;border:1px solid var(--border-default);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--text-primary);font:inherit;font-weight:600;cursor:pointer}.secondary:hover:not(:disabled){border-color:var(--border-strong);background:var(--bg-surface-subtle)}.primary{border-color:var(--primary);background:var(--primary);color:var(--text-on-primary)}.primary:hover:not(:disabled){background:var(--primary-hover)}button:disabled{opacity:.55;cursor:not-allowed}.section-heading,.result-heading{display:flex;justify-content:space-between;align-items:center;gap:1rem}.section-heading h2{margin:.2rem 0 0}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.7rem;margin-top:1rem}.metrics div{display:grid;gap:.35rem;padding:.9rem;border:1px solid var(--border-default);border-radius:var(--radius-md);background:var(--bg-surface-subtle)}.metrics span{color:var(--text-secondary);font-size:.78rem}.metrics strong{color:var(--text-primary);font-size:1.12rem}.badge{display:inline-flex;padding:.3rem .55rem;border-radius:999px;background:var(--warning-soft);color:var(--warning);font-size:.72rem;font-weight:700;white-space:nowrap}.badge.eligible{background:var(--success-soft);color:var(--success)}.badge.ineligible{background:var(--danger-soft);color:var(--danger)}.table-wrap{overflow:auto;margin-top:.8rem}table{width:100%;border-collapse:collapse;text-align:left;font-size:.82rem}th,td{padding:.7rem .55rem;border-bottom:1px solid var(--border-default);white-space:nowrap}th{background:var(--bg-surface-subtle);color:var(--text-secondary);font-size:.68rem;text-transform:uppercase;letter-spacing:.04em}td{color:var(--text-primary)}td small{display:block;margin-top:.2rem;color:var(--text-muted);font-size:.72rem}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}th.actions-col,td.actions-col{text-align:right}tbody tr:hover{background:var(--bg-surface-subtle)}.icon-btn{display:inline-flex;align-items:center;justify-content:center;width:2rem;height:2rem;border:1px solid var(--border-default);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--text-secondary);cursor:pointer;transition:border-color var(--transition-fast),background-color var(--transition-fast),color var(--transition-fast)}.icon-btn:hover{border-color:var(--border-strong);color:var(--text-primary);background:var(--bg-surface-subtle)}.icon-btn svg{width:1rem;height:1rem;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.sim-modal-body{display:grid;gap:.85rem}.modal-status-row{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap}.modal-meta-text{color:var(--text-secondary);font-size:.82rem;font-weight:500}.sim-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.65rem}.sim-metrics article{display:grid;gap:.25rem;padding:.75rem .85rem;border:1px solid var(--border-default);border-radius:var(--radius-md);background:var(--bg-surface-subtle)}.sim-metrics span{color:var(--text-secondary);font-size:.75rem;font-weight:600}.sim-metrics strong{color:var(--text-primary);font-size:.95rem;font-weight:700;font-variant-numeric:tabular-nums}.sim-params-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.7rem;margin:0}.sim-params-grid>div{padding:.65rem .8rem;border-radius:var(--radius-sm);background:var(--bg-surface-subtle)}.sim-params-grid dt{color:var(--text-muted);font-size:.74rem;font-weight:600;margin-bottom:.2rem}.sim-params-grid dd{margin:0;color:var(--text-primary);font-size:.88rem;font-weight:600;font-variant-numeric:tabular-nums}.notice.warning{background:var(--warning-soft);color:var(--warning)}.state,.empty{padding:1.2rem;text-align:center;color:var(--text-muted)}.field-error{color:var(--danger)}.notice{margin:0 0 1rem;padding:.75rem 1rem;border-radius:var(--radius-sm)}.notice.error{color:var(--danger);background:var(--danger-soft)}.notice.success{color:var(--success);background:var(--success-soft)}.footnote{color:var(--text-muted);font-size:.75rem}@media(max-width:640px){.section-heading,.result-heading{align-items:flex-start;flex-direction:column}.metrics{grid-template-columns:1fr 1fr}}
   `],
 })
 export class SimulationPageComponent implements OnInit {
@@ -91,7 +218,15 @@ export class SimulationPageComponent implements OnInit {
   readonly auth = inject(AuthService);
   private readonly api = inject(SimulationApiService);
   private readonly clientApi = inject(ClientApiService);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+
+  selectedSimulation: SimulationRecord | null = null;
+  activeDetailTab = 'results';
+  readonly detailTabs: DetailTab[] = [
+    { id: 'results', label: 'Résultats' },
+    { id: 'params', label: 'Paramètres' },
+  ];
 
   products: CreditProduct[] = [];
   clients: ClientRecord[] = [];
@@ -109,6 +244,42 @@ export class SimulationPageComponent implements OnInit {
 
   get selectedProduct(): CreditProduct | undefined { return this.products.find(product => product.code === this.draft.productCode); }
   get canCreateSimulation(): boolean { return ['conseiller', 'administrateur'].includes(this.auth.user?.role ?? '') && this.auth.hasPermission('UC-010'); }
+  get canCreateDossier(): boolean {
+    return this.auth.user?.role === 'conseiller'
+      && this.auth.hasPermission('UC-011')
+      && !!this.selectedSimulation
+      && !this.selectedSimulation.applicationId;
+  }
+
+  openDetailModal(sim: SimulationRecord): void {
+    this.selectedSimulation = sim;
+    this.activeDetailTab = 'results';
+  }
+
+  closeDetailModal(): void {
+    this.selectedSimulation = null;
+  }
+
+  createDossierFromSimulation(): void {
+    if (!this.canCreateDossier || !this.selectedSimulation) return;
+    const sim = this.selectedSimulation;
+    this.closeDetailModal();
+    void this.router.navigate(['/dossiers/nouveau'], {
+      queryParams: { simulationId: sim.id, clientId: sim.clientId ?? undefined },
+    });
+  }
+
+  clientNameFor(sim: SimulationRecord): string {
+    if (sim.clientId === null || sim.clientId === undefined) return 'Simulation autonome';
+    const client = this.clients.find(c => c.id === sim.clientId);
+    return client ? `${client.firstName} ${client.lastName}` : `Client #${sim.clientId}`;
+  }
+
+  formatAmount(value: string | number): string {
+    const num = Number(value);
+    if (!Number.isFinite(num)) return String(value);
+    return num.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
 
   ngOnInit(): void {
     if (this.canCreateSimulation) {

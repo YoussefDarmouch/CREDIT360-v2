@@ -61,7 +61,13 @@ describe('SimulationPageComponent', () => {
 
     expect(root.textContent).toContain('La simulation a été calculée et enregistrée.');
     expect(root.textContent).toContain('Historique des simulations');
-    expect(root.querySelector(`a[href="/simulations/${simulation.id}"]`)?.textContent).toContain('Consulter');
+    const viewBtn = root.querySelector('button.icon-btn[title="Voir les détails"]') as HTMLButtonElement;
+    expect(viewBtn).toBeTruthy();
+    viewBtn.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.selectedSimulation?.id).toBe(simulation.id);
+    expect(root.textContent).toContain('Résultats');
+    expect(root.textContent).toContain('Paramètres');
     expect(root.querySelector('.result')).toBeNull();
   });
 
@@ -126,7 +132,7 @@ describe('SimulationPageComponent', () => {
     expect(root.querySelector('form')).toBeNull();
     expect(root.textContent).toContain('Consultation seule');
     expect(root.textContent).toContain(simulation.productLabel);
-    expect(root.textContent).toContain('100000.00 MAD');
+    expect(root.textContent).toContain(fixture.componentInstance.formatAmount('100000.00') + ' MAD');
   });
 
 });

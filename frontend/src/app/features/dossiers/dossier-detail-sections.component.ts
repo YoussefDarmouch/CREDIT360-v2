@@ -18,7 +18,7 @@ export interface DossierDetailSection {
     }
   `,
   styles: [`
-    :host{display:block;margin:0 0 1rem}.section-nav{display:flex;gap:.45rem;overflow-x:auto;padding:.35rem;border:1px solid var(--border-default);border-radius:var(--radius-md);background:var(--bg-surface)}
+    :host{display:block;margin:0 0 .75rem;min-width:0}.section-nav{display:flex;flex-wrap:wrap;gap:.35rem;padding:.35rem;border:1px solid var(--border-default);border-radius:var(--radius-md);background:var(--bg-surface);min-width:0}
     button{flex:0 0 auto;padding:.55rem .75rem;border:0;border-bottom:2px solid transparent;border-radius:var(--radius-sm);background:transparent;color:var(--text-secondary);font:inherit;font-size:.82rem;font-weight:600;white-space:nowrap;cursor:pointer;transition:color var(--transition-fast),background-color var(--transition-fast)}
     button:hover,button:focus-visible,button.active{border-color:var(--primary);background:var(--primary-soft);color:var(--primary-text);outline:none}
   `],

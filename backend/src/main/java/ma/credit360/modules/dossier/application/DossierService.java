@@ -331,7 +331,7 @@ public class DossierService {
     @Transactional(readOnly = true)
     public AnalysisDashboardDto analysisDashboard(Long actorId, boolean supervisor) {
         Map<String, Long> byStatus = new LinkedHashMap<>();
-        for (String status : List.of("EN_ANALYSE", "EN_COURS", "COMPLEMENT_REQUIS", "EN_ATTENTE_DECISION", "ACCEPTE", "REFUSE")) {
+        for (String status : List.of("EN_ANALYSE", "EN_COURS", "COMPLEMENT_REQUIS", "EN_ATTENTE_DECISION", "ACCEPTE", "REFUSE", "SIGNE", "MIS_EN_PLACE", "SOLDE")) {
             byStatus.put(status, applications.countByStatusCode(status));
         }
         return new AnalysisDashboardDto(applications.countByStatusCodeAndAssignedAnalystUserIdIsNull("EN_ANALYSE"),
@@ -339,6 +339,14 @@ public class DossierService {
                         ? applications.countByAssignedAnalystUserIdIsNotNullAndStatusCodeIn(List.of("EN_COURS", "COMPLEMENT_REQUIS", "EN_ATTENTE_DECISION"))
                         : applications.countByAssignedAnalystUserIdAndStatusCodeIn(actorId, List.of("EN_COURS", "COMPLEMENT_REQUIS", "EN_ATTENTE_DECISION")),
                 applications.countByStatusCode("COMPLEMENT_REQUIS"), byStatus);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Long> applicationStatusSummary(Long actorId, boolean advisorScope) {
+        Map<String, Long> byStatus = new LinkedHashMap<>();
+        var rows = advisorScope ? applications.countsByStatus(actorId) : applications.countsByStatusAll();
+        rows.forEach(row -> byStatus.put(row.getStatusCode(), row.getTotal()));
+        return byStatus;
     }
 
     @Transactional(readOnly = true)

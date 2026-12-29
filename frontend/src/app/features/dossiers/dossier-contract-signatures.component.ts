@@ -1,7 +1,8 @@
 import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges, inject } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, OnDestroy, OnInit, Output, SimpleChanges, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { ContractRecord, CreditLifecycleApiService, OtpChallenge, SignatureStatus } from '../../core/services/credit-lifecycle-api.service';
 import { ConfirmDialogComponent, ModalFormComponent } from '../../shared/ui/ui-dialog.component';
@@ -179,7 +180,7 @@ import { ToastComponent } from '../../shared/ui/ui-primitives.component';
                 {{ remainingSeconds > 0 ? 'Renvoyer (' + formattedCountdown + ')' : 'Renvoyer le code' }}
               </button>
               @if (challengeSigner === 'CLIENT') {
-                <a class="primary" [href]="clientSignatureUrl" target="_blank" rel="noopener noreferrer">
+                <a class="primary" [href]="workspaceClientSignatureUrl" target="_blank" (click)="openClientSignatureTab($event)">
                   Ouvrir dans un nouvel onglet
                 </a>
               } @else if (auth.hasPermission('UC-036')) {
@@ -258,17 +259,30 @@ import { ToastComponent } from '../../shared/ui/ui-primitives.component';
     @keyframes draw-check { to { stroke-dashoffset: 0; } }
   `],
 })
-export class DossierContractSignaturesComponent implements OnChanges, OnDestroy {
+export class DossierContractSignaturesComponent implements OnInit, OnChanges, OnDestroy {
   @Input({ required: true }) reference = '';
   @Input({ required: true }) status = '';
   @Input() clientName = '';
   @Input() amount: number | string | null = null;
   @Input() durationMonths: number | null = null;
+  @Input() returnUrl = '';
   @Output() readonly statusChanged = new EventEmitter<string>();
   @Output() readonly refreshRequested = new EventEmitter<void>();
 
   readonly auth = inject(AuthService);
   private readonly api = inject(CreditLifecycleApiService);
+  private readonly router = inject(Router, { optional: true });
+  private signatureChannel: BroadcastChannel | null = null;
+  private readonly onStorageEvent = (event: StorageEvent) => {
+    if (event.key !== 'credit360_signature_event' || !event.newValue) return;
+    try { this.handleExternalSignatureEvent(JSON.parse(event.newValue)); } catch { /* ignore malformed payload */ }
+  };
+  private readonly onVisibilityChange = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible' && this.challengeSigner === 'CLIENT' && this.otpModalOpen && this.available) {
+      this.loadSignatures();
+      this.refreshRequested.emit();
+    }
+  };
 
   contract: ContractRecord | null = null;
   existingContract = false;
@@ -340,6 +354,19 @@ export class DossierContractSignaturesComponent implements OnChanges, OnDestroy 
     return 'Client';
   }
 
+  ngOnInit(): void {
+    if (typeof BroadcastChannel !== 'undefined') {
+      this.signatureChannel = new BroadcastChannel('credit360-signature-events');
+      this.signatureChannel.onmessage = event => this.handleExternalSignatureEvent(event.data);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('storage', this.onStorageEvent);
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.onVisibilityChange);
+    }
+  }
+
   ngOnChanges(changes: SimpleChanges): void {
     if ((changes['reference'] || changes['status']) && this.available) {
       this.contract = null;
@@ -353,6 +380,14 @@ export class DossierContractSignaturesComponent implements OnChanges, OnDestroy 
 
   ngOnDestroy(): void {
     this.stopCountdown();
+    this.signatureChannel?.close();
+    this.signatureChannel = null;
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('storage', this.onStorageEvent);
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    }
   }
 
   generateContract(): void {
@@ -408,12 +443,58 @@ export class DossierContractSignaturesComponent implements OnChanges, OnDestroy 
 
   get clientSignatureUrl(): string {
     if (!this.challenge) return '';
-    const params = new URLSearchParams({ challengeId: this.challenge.challengeId, ref: this.reference });
+    const params = this.buildClientSignatureParams();
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    return `${origin}/signature/client?${params.toString()}`;
+  }
+
+  get workspaceClientSignatureUrl(): string {
+    if (!this.challenge) return '';
+    const params = this.buildClientSignatureParams();
+    params.set('fromWorkspace', '1');
+    const effectiveReturn = this.returnUrl || this.router?.url || '';
+    if (effectiveReturn.startsWith('/') && !effectiveReturn.startsWith('//')) {
+      params.set('returnUrl', effectiveReturn);
+    }
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    return `${origin}/signature/client?${params.toString()}`;
+  }
+
+  openClientSignatureTab(event: Event): void {
+    if (!this.workspaceClientSignatureUrl || typeof window === 'undefined') return;
+    const opened = window.open(this.workspaceClientSignatureUrl, '_blank');
+    if (opened) {
+      event.preventDefault();
+    }
+  }
+
+  private buildClientSignatureParams(): URLSearchParams {
+    const params = new URLSearchParams({ challengeId: this.challenge!.challengeId, ref: this.reference });
     if (this.clientName) params.set('client', this.clientName);
     if (this.amount !== null) params.set('amount', `${this.amount} MAD`);
     if (this.durationMonths !== null) params.set('duration', `${this.durationMonths} mois`);
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    return `${origin}/signature/client?${params.toString()}`;
+    return params;
+  }
+
+  private handleExternalSignatureEvent(payload: unknown): void {
+    if (!payload || typeof payload !== 'object') return;
+    const data = payload as { type?: string; reference?: string; challengeId?: string; allSigned?: boolean };
+    if (data.type !== 'CLIENT_SIGNATURE_CONFIRMED') return;
+    const matchesRef = !!data.reference && data.reference === this.reference;
+    const matchesChallenge = !!data.challengeId && data.challengeId === this.challenge?.challengeId;
+    if (!matchesRef && !matchesChallenge) return;
+
+    this.stopCountdown();
+    this.otpModalOpen = false;
+    this.challenge = null;
+    this.lastSuccessMessage = data.allSigned
+      ? 'Les trois signatures sont confirmées. Le contrat est prêt pour la mise en place.'
+      : 'Signature Client enregistrée.';
+    this.message = this.lastSuccessMessage;
+    if (this.auth.hasPermission('UC-013')) {
+      this.loadSignatures();
+    }
+    this.refreshRequested.emit();
   }
 
   closeOtpModal(): void {

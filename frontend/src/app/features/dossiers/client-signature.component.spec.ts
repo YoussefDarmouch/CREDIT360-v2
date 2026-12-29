@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideZoneChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { API_BASE_URL } from '../../app.config';
 import { AuthService } from '../../core/auth/auth.service';
@@ -14,7 +14,7 @@ describe('ClientSignatureComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [ClientSignatureComponent],
-      providers: [provideZoneChangeDetection(), provideHttpClient(), provideHttpClientTesting(),
+      providers: [provideZoneChangeDetection(), provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
         { provide: API_BASE_URL, useValue: 'http://localhost:8080/api/v1' },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ challengeId: '7a0c07b3-89b0-4b79-b9d0-3dd7dcb2c001' }) } } },
         { provide: AuthService, useValue: { prepareCsrf: () => of({ token: 'csrf' }) } }],
@@ -55,5 +55,35 @@ describe('ClientSignatureComponent', () => {
     request.flush({ confirmed: false, allSigned: false, errorCode: 'OTP_EXPIRED' });
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Code expiré');
+  });
+
+  it('shows "Retour au dossier" and navigates to returnUrl when fromWorkspace=1', () => {
+    const route = TestBed.inject(ActivatedRoute);
+    (route.snapshot as { queryParamMap: ReturnType<typeof convertToParamMap> }).queryParamMap = convertToParamMap({
+      challengeId: '7a0c07b3-89b0-4b79-b9d0-3dd7dcb2c001',
+      ref: 'D-2026-000003',
+      fromWorkspace: '1',
+      returnUrl: '/dossiers?openDossier=D-2026-000003&tab=dossier-contract',
+    });
+    const router = TestBed.inject(Router);
+    const navSpy = spyOn(router, 'navigateByUrl').and.resolveTo(true);
+
+    fixture.detectChanges();
+    const inputs = Array.from(fixture.nativeElement.querySelectorAll('c360-otp-input input')) as HTMLInputElement[];
+    '123456'.split('').forEach((digit, idx) => {
+      inputs[idx].value = digit;
+      inputs[idx].dispatchEvent(new Event('input'));
+    });
+    fixture.detectChanges();
+
+    http.expectOne('http://localhost:8080/api/v1/signatures/client/confirm')
+      .flush({ confirmed: true, allSigned: false, errorCode: null });
+    fixture.detectChanges();
+
+    const backBtn = fixture.nativeElement.querySelector('button.secondary-link') as HTMLButtonElement | null;
+    expect(backBtn).not.toBeNull();
+    expect(backBtn?.textContent).toContain('Retour au dossier');
+    backBtn?.click();
+    expect(navSpy).toHaveBeenCalledWith('/dossiers?openDossier=D-2026-000003&tab=dossier-contract');
   });
 });

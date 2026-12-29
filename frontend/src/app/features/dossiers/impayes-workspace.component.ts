@@ -6,6 +6,7 @@ import { FormsModule } from '@angular/forms';
 import { Subject, Subscription } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 import { AuthService } from '../../core/auth/auth.service';
+import { NotificationModalRequest, NotificationModalService } from '../../core/services/notification-modal.service';
 import { Delinquency, PostDisbursementApiService } from '../../core/services/post-disbursement-api.service';
 import { ModalFormComponent } from '../../shared/ui/ui-dialog.component';
 import {
@@ -50,14 +51,16 @@ type AgeFilter = '' | 'LT30' | 'GE30' | 'GE60' | 'GE90';
     }
 
       <!-- KPI Summary -->
-      <section class="kpi-grid" aria-label="Indicateurs des impayés">
-        <c360-kpi-card label="Crédits en retard" [value]="kpis.creditsCount" />
-        <c360-kpi-card label="Échéances impayées" [value]="kpis.installmentsCount" />
-        <c360-kpi-card label="Montant total impayé" [value]="(kpis.totalAmount | number:'1.2-2') + ' MAD'" />
-        <c360-kpi-card label="Retards 30 jours et +" [value]="kpis.late30" />
-        <c360-kpi-card label="Retards 60 jours et +" [value]="kpis.late60" />
-        <c360-kpi-card label="Retards 90 jours et +" [value]="kpis.late90" />
-      </section>
+      @if (!loading && !error) {
+        <section class="kpi-grid" aria-label="Indicateurs des impayés">
+          <c360-kpi-card label="Crédits en retard" [value]="kpis.creditsCount" />
+          <c360-kpi-card label="Échéances impayées" [value]="kpis.installmentsCount" />
+          <c360-kpi-card label="Montant total impayé" [value]="(kpis.totalAmount | number:'1.2-2') + ' MAD'" />
+          <c360-kpi-card label="Retards 30 jours et +" [value]="kpis.late30" />
+          <c360-kpi-card label="Retards 60 jours et +" [value]="kpis.late60" />
+          <c360-kpi-card label="Retards 90 jours et +" [value]="kpis.late90" />
+        </section>
+      }
 
       <!-- Dynamic FilterBar -->
       <section class="filter-bar" aria-label="Filtres des impayés">
@@ -187,12 +190,16 @@ type AgeFilter = '' | 'LT30' | 'GE30' | 'GE60' | 'GE90';
     <c360-modal-form
       [open]="!!selected"
       [eyebrow]="'IMPAYÉ · ' + (selected?.creditReference ?? '')"
-      [title]="selected ? selected.clientName + ' — ' + statusLabel(selected.status) : ''"
+      [title]="selected?.clientName ?? ''"
       size="xl"
       (dismiss)="closeDetail()"
     >
       <div modal-body class="detail-modal-body">
         @if (selected) {
+          <div class="modal-status-row">
+            <span class="modal-meta-text">Dossier {{ selected.applicationReference }} · Échéance N° {{ selected.installmentNumber }} · {{ selected.daysLate }} jour(s) de retard</span>
+            <c360-status-badge [label]="statusLabel(selected.status)" [tone]="statusTone(selected)" />
+          </div>
           @if (error) {
             <c360-error-state [message]="error" />
           }
@@ -225,17 +232,24 @@ type AgeFilter = '' | 'LT30' | 'GE30' | 'GE60' | 'GE90';
           @if (activeTab === 'actions') {
             <div class="tab-actions-head">
               <div>
-                <h3>Actions de recouvrement enregistrées</h3>
+                <h3>Actions de recouvrement</h3>
                 <p>Suivi des relances, mises en demeure et procédures engagées.</p>
               </div>
               @if (canRecordAction(selected)) {
-                <button type="button" class="primary" (click)="openActionModal(selected)">
-                  Enregistrer une action de recouvrement
+                <button type="button" class="primary compact-action-btn" (click)="openActionModal(selected)">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                  Ajouter une action
                 </button>
               }
             </div>
             @if (selected.actions.length === 0) {
-              <c360-empty-state title="Aucune action enregistrée" description="Aucune action de recouvrement n’a encore été saisie pour cette échéance." />
+              <div class="compact-empty">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2m-6 9 2 2 4-4" /></svg>
+                <div>
+                  <strong>Aucune action enregistrée</strong>
+                  <p>Aucune action de recouvrement n’a encore été saisie pour cette échéance.</p>
+                </div>
+              </div>
             } @else {
               <div class="table-wrap">
                 <table>
@@ -273,11 +287,6 @@ type AgeFilter = '' | 'LT30' | 'GE30' | 'GE60' | 'GE90';
 
       <div modal-actions>
         <button type="button" (click)="closeDetail()">Fermer</button>
-        @if (selected && canRecordAction(selected)) {
-          <button type="button" class="primary" (click)="openActionModal(selected)">
-            Enregistrer une action de recouvrement
-          </button>
-        }
       </div>
     </c360-modal-form>
 
@@ -414,7 +423,15 @@ type AgeFilter = '' | 'LT30' | 'GE30' | 'GE60' | 'GE90';
     .detail-header-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
     .detail-header-actions svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
     .detail-panel { padding: 1.25rem; display: grid; gap: 1.25rem; }
-    .detail-modal-body { display: grid; gap: 1rem; }
+    .detail-modal-body { display: grid; gap: 0.85rem; }
+    .modal-status-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+    .modal-meta-text { color: var(--text-secondary); font-size: 0.82rem; font-weight: 500; }
+    .compact-action-btn { display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; }
+    .compact-action-btn svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .compact-empty { display: flex; align-items: center; gap: 0.85rem; padding: 1rem 1.1rem; border: 1px dashed var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface-subtle); }
+    .compact-empty svg { width: 1.5rem; height: 1.5rem; flex: 0 0 1.5rem; fill: none; stroke: var(--text-muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .compact-empty strong { display: block; color: var(--text-primary); font-size: 0.88rem; }
+    .compact-empty p { margin: 0.15rem 0 0; color: var(--text-muted); font-size: 0.8rem; }
     .sticky-tabs-bar { position: sticky; top: -1.25rem; z-index: 2; background: var(--bg-surface); padding-top: 0.25rem; border-bottom: 1px solid var(--border-default); }
     .detail-grid {
       display: grid;
@@ -451,6 +468,7 @@ export class ImpayesWorkspaceComponent implements OnInit {
   readonly auth = inject(AuthService);
   private readonly api = inject(PostDisbursementApiService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly notificationModal = inject(NotificationModalService);
   private readonly searchInput$ = new Subject<string>();
   private loadSub?: Subscription;
 
@@ -486,6 +504,14 @@ export class ImpayesWorkspaceComponent implements OnInit {
       .subscribe(value => {
         this.debouncedQuery = value.trim().toLocaleLowerCase('fr-FR');
       });
+    this.notificationModal.requests$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(req => {
+        if (req.target === 'impayes') {
+          this.notificationModal.clearPending('impayes');
+          this.openFromNotification(req);
+        }
+      });
     this.load();
   }
 
@@ -509,7 +535,7 @@ export class ImpayesWorkspaceComponent implements OnInit {
     late60: number;
     late90: number;
   } {
-    const active = this.delinquencies.filter(d => d.status !== 'REGULARISE');
+    const active = this.delinquencies.filter(d => d.status !== 'REGULARISEE' && d.status !== 'REGULARISE');
     return {
       creditsCount: new Set(active.map(d => d.creditReference)).size,
       installmentsCount: active.length,
@@ -578,12 +604,26 @@ export class ImpayesWorkspaceComponent implements OnInit {
         if (this.selected) {
           this.selected = rows.find(r => r.installmentId === this.selected!.installmentId) ?? null;
         }
+        const pending = this.notificationModal.consumePending('impayes');
+        if (pending) {
+          this.openFromNotification(pending);
+        }
       },
       error: err => {
         this.loading = false;
         this.error = this.errorMessage(err);
       },
     });
+  }
+
+  private openFromNotification(req: NotificationModalRequest): void {
+    const match = this.delinquencies.find(
+      d => d.creditReference === req.reference || d.applicationReference === req.reference,
+    );
+    if (match) {
+      this.openDetail(match);
+      if (req.tab) this.activeTab = req.tab;
+    }
   }
 
   openDetail(item: Delinquency): void {
@@ -666,7 +706,7 @@ export class ImpayesWorkspaceComponent implements OnInit {
         const url = URL.createObjectURL(blob);
         const anchor = document.createElement('a');
         anchor.href = url;
-        anchor.download = `mise-en-demeure-${actionId}.txt`;
+        anchor.download = `mise-en-demeure-${actionId}.pdf`;
         anchor.click();
         URL.revokeObjectURL(url);
       },

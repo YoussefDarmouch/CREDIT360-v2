@@ -299,9 +299,9 @@ public class CreditLifecycleService {
     @Transactional(readOnly = true)
     public List<CreditDto> listCredits(Long actorId, boolean advisorScope) {
         requireActorPermission(actorId, "UC-038");
-        return jdbc.query("SELECT c.id,c.reference,a.reference AS application_reference,c.principal_amount,c.annual_rate,c.duration_months,c.monthly_payment,c.outstanding_principal,c.currency_code,c.disbursed_on,c.status_code "
-                + "FROM dbo.credits c JOIN dbo.credit_applications a ON a.id=c.application_id WHERE (?=0 OR a.created_by_user_id=?) ORDER BY c.created_at DESC",
-                (rs, n) -> new CreditDto(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getBigDecimal(4),rs.getBigDecimal(5),rs.getInt(6),rs.getBigDecimal(7),rs.getBigDecimal(8),rs.getString(9).trim(),rs.getDate(10).toLocalDate(),rs.getString(11)),
+        return jdbc.query("SELECT c.id,c.reference,a.reference AS application_reference,c.principal_amount,c.annual_rate,c.duration_months,c.monthly_payment,c.outstanding_principal,c.currency_code,c.disbursed_on,c.status_code,CONCAT(cl.first_name,N' ',cl.last_name) "
+                + "FROM dbo.credits c JOIN dbo.credit_applications a ON a.id=c.application_id JOIN dbo.clients cl ON cl.id=a.client_id WHERE (?=0 OR a.created_by_user_id=?) ORDER BY c.created_at DESC",
+                (rs, n) -> new CreditDto(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getBigDecimal(4),rs.getBigDecimal(5),rs.getInt(6),rs.getBigDecimal(7),rs.getBigDecimal(8),rs.getString(9).trim(),rs.getDate(10).toLocalDate(),rs.getString(11),rs.getString(12)),
                 advisorScope ? 1 : 0, actorId);
     }
 
@@ -310,8 +310,11 @@ public class CreditLifecycleService {
         requireActorPermission(actorId, "UC-039");
         CreditDto credit = creditByReference(actorId, advisorScope, reference);
         if (credit == null) throw notFound("CREDIT_NOT_FOUND", "Crédit introuvable dans votre périmètre.");
-        return jdbc.query("SELECT installment_number,due_date,principal_due,interest_due,status_code FROM dbo.installments WHERE credit_id=? ORDER BY installment_number",
-                (rs, n) -> new InstallmentDto(rs.getInt(1),rs.getDate(2).toLocalDate(),rs.getBigDecimal(3),rs.getBigDecimal(4),rs.getString(5)), credit.id());
+        return jdbc.query("SELECT i.installment_number,i.due_date,i.principal_due,i.interest_due,i.status_code,"
+                + "i.principal_due-COALESCE((SELECT SUM(x.principal_amount) FROM dbo.repayment_allocations x WHERE x.installment_id=i.id),0),"
+                + "i.interest_due-COALESCE((SELECT SUM(x.interest_amount) FROM dbo.repayment_allocations x WHERE x.installment_id=i.id),0) "
+                + "FROM dbo.installments i WHERE i.credit_id=? ORDER BY i.installment_number",
+                (rs, n) -> new InstallmentDto(rs.getInt(1),rs.getDate(2).toLocalDate(),rs.getBigDecimal(3),rs.getBigDecimal(4),rs.getString(5),rs.getBigDecimal(6),rs.getBigDecimal(7)), credit.id());
     }
 
     public static BigDecimal monthlyPayment(BigDecimal principal, BigDecimal annualRatePercent, int months) {
@@ -382,12 +385,12 @@ public class CreditLifecycleService {
                 rs -> rs.next() ? new DecisionTerms(rs.getBigDecimal(1),rs.getInt(2),rs.getBigDecimal(3)) : null, applicationId);
     }
     private CreditDto creditForApplication(Long applicationId) {
-        return jdbc.query("SELECT c.id,c.reference,a.reference,c.principal_amount,c.annual_rate,c.duration_months,c.monthly_payment,c.outstanding_principal,c.currency_code,c.disbursed_on,c.status_code FROM dbo.credits c JOIN dbo.credit_applications a ON a.id=c.application_id WHERE c.application_id=?",
-                rs -> rs.next() ? new CreditDto(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getBigDecimal(4),rs.getBigDecimal(5),rs.getInt(6),rs.getBigDecimal(7),rs.getBigDecimal(8),rs.getString(9).trim(),rs.getDate(10).toLocalDate(),rs.getString(11)) : null, applicationId);
+        return jdbc.query("SELECT c.id,c.reference,a.reference,c.principal_amount,c.annual_rate,c.duration_months,c.monthly_payment,c.outstanding_principal,c.currency_code,c.disbursed_on,c.status_code,CONCAT(cl.first_name,N' ',cl.last_name) FROM dbo.credits c JOIN dbo.credit_applications a ON a.id=c.application_id JOIN dbo.clients cl ON cl.id=a.client_id WHERE c.application_id=?",
+                rs -> rs.next() ? new CreditDto(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getBigDecimal(4),rs.getBigDecimal(5),rs.getInt(6),rs.getBigDecimal(7),rs.getBigDecimal(8),rs.getString(9).trim(),rs.getDate(10).toLocalDate(),rs.getString(11),rs.getString(12)) : null, applicationId);
     }
     private CreditDto creditByReference(Long actorId, boolean advisorScope, String reference) {
-        return jdbc.query("SELECT c.id,c.reference,a.reference,c.principal_amount,c.annual_rate,c.duration_months,c.monthly_payment,c.outstanding_principal,c.currency_code,c.disbursed_on,c.status_code FROM dbo.credits c JOIN dbo.credit_applications a ON a.id=c.application_id WHERE c.reference=? AND (?=0 OR a.created_by_user_id=?)",
-                rs -> rs.next() ? new CreditDto(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getBigDecimal(4),rs.getBigDecimal(5),rs.getInt(6),rs.getBigDecimal(7),rs.getBigDecimal(8),rs.getString(9).trim(),rs.getDate(10).toLocalDate(),rs.getString(11)) : null,
+        return jdbc.query("SELECT c.id,c.reference,a.reference,c.principal_amount,c.annual_rate,c.duration_months,c.monthly_payment,c.outstanding_principal,c.currency_code,c.disbursed_on,c.status_code,CONCAT(cl.first_name,N' ',cl.last_name) FROM dbo.credits c JOIN dbo.credit_applications a ON a.id=c.application_id JOIN dbo.clients cl ON cl.id=a.client_id WHERE c.reference=? AND (?=0 OR a.created_by_user_id=?)",
+                rs -> rs.next() ? new CreditDto(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getBigDecimal(4),rs.getBigDecimal(5),rs.getInt(6),rs.getBigDecimal(7),rs.getBigDecimal(8),rs.getString(9).trim(),rs.getDate(10).toLocalDate(),rs.getString(11),rs.getString(12)) : null,
                 reference, advisorScope ? 1 : 0, actorId);
     }
     private boolean isLocalDemo(boolean loopbackRequest) {

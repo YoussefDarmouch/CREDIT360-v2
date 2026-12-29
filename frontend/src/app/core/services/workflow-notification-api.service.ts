@@ -17,6 +17,9 @@ export class WorkflowNotificationApiService {
     return this.http.get<DossierPage<WorkflowNotification>>(`${this.api}/notifications`,
       { params: new HttpParams().set('page', 0).set('size', 10) });
   }
+  unreadCount(): Observable<{ unreadCount: number }> {
+    return this.http.get<{ unreadCount: number }>(`${this.api}/notifications/unread-count`);
+  }
   markRead(id: number): Observable<WorkflowNotification> {
     return this.http.patch<WorkflowNotification>(`${this.api}/notifications/${id}/lue`, {});
   }

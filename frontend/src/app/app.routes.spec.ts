@@ -65,7 +65,7 @@ describe('application routing', () => {
     await harness.navigateByUrl('/');
 
     expect(TestBed.inject(Router).url).toBe('/home/responsable');
-    expect(harness.routeNativeElement?.textContent).toContain('ESPACE RESPONSABLE');
+    expect(harness.routeNativeElement?.textContent).toContain('Espace RESPONSABLE');
   });
 
   it('allows the guarded home route for each authenticated role', async () => {
@@ -81,7 +81,7 @@ describe('application routing', () => {
           .flush({ unassigned: 0, assignedToMe: 0, awaitingComplement: 0, dossiersByStatus: {} });
       }
       expect(harness.routeNativeElement?.querySelector('.workspace-sidebar nav')).not.toBeNull();
-      expect(harness.routeNativeElement?.textContent).toContain(`ESPACE ${role.toLocaleUpperCase('fr-FR')}`);
+      expect(harness.routeNativeElement?.textContent).toContain(`Espace ${role.toLocaleUpperCase('fr-FR')}`);
     }
   });
 
@@ -308,6 +308,7 @@ describe('application routing', () => {
       .flush({ unassigned: 0, assignedToMe: 0, awaitingComplement: 0, dossiersByStatus: {} });
     http.expectOne('http://localhost:8080/api/v1/notifications?page=0&size=10')
       .flush({ content: [{ id: 17, applicationId: 4, title: 'Décision à instruire', message: 'Un dossier attend votre niveau.', type: 'DECISION_ESCALATED', read: false, createdAt: '2026-12-05T12:00:00Z', readAt: null }], totalElements: 1, totalPages: 1, number: 0, size: 10 });
+    http.expectOne('http://localhost:8080/api/v1/notifications/unread-count').flush({ unreadCount: 1 });
     harness.detectChanges();
     const button = harness.routeNativeElement?.querySelector('c360-workflow-notifications button.trigger') as HTMLButtonElement;
     expect(button.textContent).toContain('1');

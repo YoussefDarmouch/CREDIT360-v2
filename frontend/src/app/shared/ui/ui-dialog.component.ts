@@ -35,7 +35,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, EventEmitter, Inject, I
     header h2 { margin: 0; color: var(--text-primary); font-size: var(--ds-font-size-lg); }
     header .icon { flex: 0 0 auto; width: 2.25rem; height: 2.25rem; border: 0; border-radius: 50%; background: transparent; color: var(--text-secondary); font-size: 1.5rem; cursor: pointer; }
     header .icon:hover { background: var(--bg-surface-subtle); color: var(--text-primary); }
-    .ui-dialog-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 1.25rem; background: var(--bg-surface); color: var(--text-primary); }
+    .ui-dialog-body { min-height: 0; min-width: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 1.25rem; background: var(--bg-surface); color: var(--text-primary); }
     footer { justify-content: flex-end; border-top: 1px solid var(--border-default); }
     footer ::ng-deep [modal-actions] { display: flex; width: 100%; flex-wrap: wrap; justify-content: flex-end; gap: 0.6rem; }
     footer ::ng-deep button { min-width: max-content; min-height: 2.5rem; padding: 0.5rem 0.9rem; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); font-weight: 600; cursor: pointer; }

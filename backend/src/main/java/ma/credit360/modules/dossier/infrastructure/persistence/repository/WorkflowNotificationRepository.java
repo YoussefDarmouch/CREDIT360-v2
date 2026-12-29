@@ -13,6 +13,8 @@ import jakarta.persistence.LockModeType;
 public interface WorkflowNotificationRepository extends JpaRepository<WorkflowNotificationEntity, Long> {
     Page<WorkflowNotificationEntity> findByRecipientUserIdOrderByCreatedAtDesc(Long recipientUserId, Pageable pageable);
 
+    long countByRecipientUserIdAndReadAtIsNull(Long recipientUserId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select n from WorkflowNotificationEntity n where n.id=:id and n.recipientUserId=:recipientId")
     Optional<WorkflowNotificationEntity> lockForRecipient(@Param("id") Long id, @Param("recipientId") Long recipientId);

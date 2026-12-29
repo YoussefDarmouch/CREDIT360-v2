@@ -1,7 +1,11 @@
 button, [role=button] { cursor: pointer; }
 button:disabled, [role=button][aria-disabled=true] { cursor: not-allowed; opacity: 0.58; }
 
-.primary, .secondary, .quiet-button, .primary-button, .btn-accent {
+.primary:not(.icon-btn):not(.icon-action):not(.c360-icon-btn):not(.footer-icon-btn),
+.secondary:not(.icon-btn):not(.icon-action):not(.c360-icon-btn):not(.footer-icon-btn),
+.quiet-button:not(.icon-btn):not(.icon-action):not(.c360-icon-btn):not(.footer-icon-btn),
+.primary-button:not(.icon-btn):not(.icon-action):not(.c360-icon-btn):not(.footer-icon-btn),
+.btn-accent:not(.icon-btn):not(.icon-action):not(.c360-icon-btn):not(.footer-icon-btn) {
   min-height: var(--ds-button-height);
   display: inline-flex;
   align-items: center;
@@ -50,10 +54,119 @@ button:disabled, [role=button][aria-disabled=true] { cursor: not-allowed; opacit
   background: var(--bg-surface-subtle);
 }
 
-button.small, .table-actions button, td button {
+button.small:not(.icon-btn):not(.icon-action):not(.c360-icon-btn):not(.footer-icon-btn),
+.table-actions button:not(.icon-btn):not(.icon-action):not(.c360-icon-btn):not(.footer-icon-btn),
+td button:not(.icon-btn):not(.icon-action):not(.c360-icon-btn):not(.footer-icon-btn) {
   min-height: 2rem;
   padding: 0.3rem 0.6rem;
   font-size: 0.8rem;
+}
+
+button.c360-icon-btn,
+button.icon-btn,
+button.icon-action,
+button.footer-icon-btn,
+td button.c360-icon-btn,
+td button.icon-btn,
+td button.icon-action,
+.workspace-content .panel button.c360-icon-btn,
+.workspace-content .panel button.icon-btn,
+.workspace-content .panel button.icon-action {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+button.c360-icon-btn:hover:not(:disabled),
+button.icon-btn:hover:not(:disabled),
+button.icon-action:hover:not(:disabled),
+button.footer-icon-btn:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--bg-surface-subtle);
+  color: var(--text-primary);
+}
+
+button.c360-icon-btn.primary,
+button.c360-icon-btn.is-primary,
+button.icon-btn.primary,
+button.icon-action.primary-icon,
+.workspace-content .panel button.icon-btn.primary,
+.workspace-content .panel button.icon-action.primary-icon {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #FFFFFF;
+}
+
+button.c360-icon-btn.primary:hover:not(:disabled),
+button.c360-icon-btn.is-primary:hover:not(:disabled),
+button.icon-btn.primary:hover:not(:disabled),
+button.icon-action.primary-icon:hover:not(:disabled),
+.workspace-content .panel button.icon-btn.primary:hover:not(:disabled),
+.workspace-content .panel button.icon-action.primary-icon:hover:not(:disabled) {
+  border-color: var(--primary-hover);
+  background: var(--primary-hover);
+  color: #FFFFFF;
+}
+
+button.c360-icon-btn.success,
+button.c360-icon-btn.is-success,
+button.icon-btn.success {
+  color: var(--success);
+}
+
+button.c360-icon-btn.success:hover:not(:disabled),
+button.c360-icon-btn.is-success:hover:not(:disabled),
+button.icon-btn.success:hover:not(:disabled) {
+  border-color: var(--success);
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+button.c360-icon-btn.danger,
+button.c360-icon-btn.is-danger,
+button.icon-btn.danger,
+button.footer-icon-btn.danger {
+  color: var(--danger);
+}
+
+button.c360-icon-btn.danger:hover:not(:disabled),
+button.c360-icon-btn.is-danger:hover:not(:disabled),
+button.icon-btn.danger:hover:not(:disabled),
+button.footer-icon-btn.danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+button.c360-icon-btn svg,
+button.icon-btn svg,
+button.icon-action svg,
+button.footer-icon-btn svg {
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  min-height: 18px;
+  flex: 0 0 auto;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
 }
 
 .admin-content .primary, .admin-content .primary-button,

@@ -21,7 +21,7 @@ class CreditLifecycleCalculationTest {
     void createsPdfFromApprovedSnapshotAndLabelsItAsDemonstration() {
         byte[] bytes = pdf.generate("D-TEST", 1, "Nora Client", "AB1234", "Automobile démo", "150000.00", 60, "5.500000");
         String content = new String(bytes, StandardCharsets.ISO_8859_1);
-        assertThat(content).startsWith("%PDF-1.4").contains("D-TEST", "150000.00 MAD", "5.500000 %", "sans valeur contractuelle bancaire")
+        assertThat(content).startsWith("%PDF-1.4").contains("D-TEST", "150 000,00 MAD", "5,50 %", "sans valeur contractuelle bancaire")
                 .endsWith("%%EOF\n");
     }
 }

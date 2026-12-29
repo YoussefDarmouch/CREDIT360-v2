@@ -23,6 +23,11 @@ public class WorkflowNotificationService {
                 PageRequest.of(Math.max(0, page), Math.clamp(size, 1, 100))).map(this::dto);
     }
 
+    @Transactional(readOnly = true)
+    public long unreadCount(Long recipientId) {
+        return notifications.countByRecipientUserIdAndReadAtIsNull(recipientId);
+    }
+
     @Transactional
     public WorkflowNotificationDto markRead(Long recipientId, Long notificationId) {
         WorkflowNotificationEntity notification = notifications.lockForRecipient(notificationId, recipientId)

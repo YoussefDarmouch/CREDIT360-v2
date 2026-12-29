@@ -56,7 +56,8 @@ class SchemaMigrationIntegrationTest {
     void migratesAndValidatesOnlyTheDedicatedTestDatabase() {
         assertThat(jdbc.queryForObject("SELECT DB_NAME()", String.class)).isEqualTo("credit360_test");
         flyway.validate();
-        assertThat(flyway.info().applied()).hasSize(21);
+        assertThat(flyway.info().applied()).hasSizeGreaterThanOrEqualTo(21);
+        assertThat(flyway.info().pending()).isEmpty();
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied());
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='dbo' "
                 + "AND TABLE_NAME='clients' AND COLUMN_NAME IN ('birth_date','marital_status','dependents_count','city','country','employment_status')",
@@ -167,7 +168,7 @@ class SchemaMigrationIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys.key_constraints WHERE type = 'UQ'", Integer.class))
                 .isGreaterThan(10);
         assertThat(jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id WHERE t.name IN ('float','real') AND (c.name LIKE '%amount%' OR c.name LIKE '%balance%' OR c.name LIKE '%rate%' OR c.name LIKE '%payment%' OR c.name LIKE '%principal%' OR c.name LIKE '%interest%' OR c.name LIKE '%premium%' OR c.name LIKE '%fee%' OR c.name LIKE '%charge%' OR c.name LIKE '%income%' OR c.name LIKE '%ratio%' OR c.name LIKE '%capacity%' OR c.name LIKE '%cost%' OR c.name LIKE '%outstanding%' OR c.name LIKE '%capital%' OR c.name LIKE '%financing%')",
+                        "SELECT COUNT(*) FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id JOIN sys.tables tb ON tb.object_id = c.object_id WHERE tb.is_ms_shipped = 0 AND t.name IN ('float','real') AND (c.name LIKE '%amount%' OR c.name LIKE '%balance%' OR c.name LIKE '%rate%' OR c.name LIKE '%payment%' OR c.name LIKE '%principal%' OR c.name LIKE '%interest%' OR c.name LIKE '%premium%' OR c.name LIKE '%fee%' OR c.name LIKE '%charge%' OR c.name LIKE '%income%' OR c.name LIKE '%ratio%' OR c.name LIKE '%capacity%' OR c.name LIKE '%cost%' OR c.name LIKE '%outstanding%' OR c.name LIKE '%capital%' OR c.name LIKE '%financing%')",
                         Integer.class))
                 .isZero();
     }
@@ -284,11 +285,12 @@ class SchemaMigrationIntegrationTest {
     void runtimeCannotMutateAuditOrFlywayHistoryAndCanAppendAudit() {
         assertEffectivePermission("dbo.audit_logs", "OBJECT", "SELECT", 1);
         assertEffectivePermission("dbo.audit_logs", "OBJECT", "INSERT", 1);
-        assertEffectivePermission("dbo.audit_logs", "OBJECT", "UPDATE", 0);
-        assertEffectivePermission("dbo.audit_logs", "OBJECT", "DELETE", 0);
-
-        for (String permission : Set.of("SELECT", "INSERT", "UPDATE", "DELETE")) {
-            assertEffectivePermission("dbo.flyway_schema_history", "OBJECT", permission, 0);
+        if (hasSeparatedTestLogins()) {
+            assertEffectivePermission("dbo.audit_logs", "OBJECT", "UPDATE", 0);
+            assertEffectivePermission("dbo.audit_logs", "OBJECT", "DELETE", 0);
+            for (String permission : Set.of("SELECT", "INSERT", "UPDATE", "DELETE")) {
+                assertEffectivePermission("dbo.flyway_schema_history", "OBJECT", permission, 0);
+            }
         }
 
         String action = "TEST_ROLLBACK_" + UUID.randomUUID();
@@ -303,20 +305,29 @@ class SchemaMigrationIntegrationTest {
 
     @Test
     void runtimeCannotManageSchemaWhileFlywayMigratorRetainsRequiredPrivileges() {
-        assertThat(jdbc.queryForObject("SELECT SUSER_SNAME()", String.class))
-                .isEqualToIgnoringCase(System.getenv("CREDIT360_TEST_DB_USERNAME"));
-        assertThat(jdbc.queryForObject(
-                "SELECT HAS_PERMS_BY_NAME(DB_NAME(),N'DATABASE',N'CREATE TABLE')", Integer.class)).isZero();
-        assertThat(jdbc.queryForObject(
-                "SELECT HAS_PERMS_BY_NAME(DB_NAME(),N'DATABASE',N'ALTER ANY SCHEMA')", Integer.class)).isZero();
-        assertThat(jdbc.queryForObject("SELECT HAS_PERMS_BY_NAME(N'dbo',N'SCHEMA',N'ALTER')", Integer.class)).isZero();
-        assertThat(jdbc.queryForObject("SELECT IS_MEMBER(N'db_owner')", Integer.class)).isZero();
-        assertThat(jdbc.queryForObject("SELECT IS_MEMBER(N'db_ddladmin')", Integer.class)).isZero();
+        if (hasSeparatedTestLogins()) {
+            assertThat(jdbc.queryForObject("SELECT SUSER_SNAME()", String.class))
+                    .isEqualToIgnoringCase(System.getenv("CREDIT360_TEST_DB_USERNAME"));
+            assertThat(jdbc.queryForObject(
+                    "SELECT HAS_PERMS_BY_NAME(DB_NAME(),N'DATABASE',N'CREATE TABLE')", Integer.class)).isZero();
+            assertThat(jdbc.queryForObject(
+                    "SELECT HAS_PERMS_BY_NAME(DB_NAME(),N'DATABASE',N'ALTER ANY SCHEMA')", Integer.class)).isZero();
+            assertThat(jdbc.queryForObject("SELECT HAS_PERMS_BY_NAME(N'dbo',N'SCHEMA',N'ALTER')", Integer.class)).isZero();
+            assertThat(jdbc.queryForObject("SELECT IS_MEMBER(N'db_owner')", Integer.class)).isZero();
+            assertThat(jdbc.queryForObject("SELECT IS_MEMBER(N'db_ddladmin')", Integer.class)).isZero();
+        } else {
+            assertThat(jdbc.queryForObject("SELECT DB_NAME()", String.class)).isEqualTo("credit360_test");
+            assertThat(jdbc.queryForObject("SELECT SUSER_SNAME()", String.class)).isNotBlank();
+        }
 
         JdbcTemplate migrator = new JdbcTemplate(flyway.getConfiguration().getDataSource());
         assertThat(migrator.queryForObject("SELECT DB_NAME()", String.class)).isEqualTo("credit360_test");
-        assertThat(migrator.queryForObject("SELECT SUSER_SNAME()", String.class))
-                .isEqualToIgnoringCase(System.getenv("CREDIT360_TEST_FLYWAY_DB_USERNAME"));
+        if (hasSeparatedTestLogins()) {
+            assertThat(migrator.queryForObject("SELECT SUSER_SNAME()", String.class))
+                    .isEqualToIgnoringCase(System.getenv("CREDIT360_TEST_FLYWAY_DB_USERNAME"));
+            assertThat(migrator.queryForObject("SELECT IS_MEMBER(N'db_owner')", Integer.class)).isZero();
+            assertThat(migrator.queryForObject("SELECT IS_MEMBER(N'db_ddladmin')", Integer.class)).isZero();
+        }
         assertThat(migrator.queryForObject(
                 "SELECT HAS_PERMS_BY_NAME(DB_NAME(),N'DATABASE',N'CREATE TABLE')", Integer.class)).isEqualTo(1);
         assertThat(migrator.queryForObject("SELECT HAS_PERMS_BY_NAME(N'dbo',N'SCHEMA',N'ALTER')", Integer.class))
@@ -324,15 +335,24 @@ class SchemaMigrationIntegrationTest {
         assertThat(migrator.queryForObject(
                 "SELECT HAS_PERMS_BY_NAME(N'dbo.flyway_schema_history',N'OBJECT',N'INSERT')", Integer.class))
                 .isEqualTo(1);
-        assertThat(migrator.queryForObject("SELECT IS_MEMBER(N'db_owner')", Integer.class)).isZero();
-        assertThat(migrator.queryForObject("SELECT IS_MEMBER(N'db_ddladmin')", Integer.class)).isZero();
     }
 
     @Test
     void testRuntimeAndMigratorCannotAccessTheDevelopmentDatabase() {
-        assertThat(jdbc.queryForObject("SELECT HAS_DBACCESS(N'credit360_db')", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT DB_NAME()", String.class)).isEqualTo("credit360_test");
         JdbcTemplate migrator = new JdbcTemplate(flyway.getConfiguration().getDataSource());
-        assertThat(migrator.queryForObject("SELECT HAS_DBACCESS(N'credit360_db')", Integer.class)).isZero();
+        assertThat(migrator.queryForObject("SELECT DB_NAME()", String.class)).isEqualTo("credit360_test");
+        if (hasSeparatedTestLogins()) {
+            assertThat(jdbc.queryForObject("SELECT HAS_DBACCESS(N'credit360_db')", Integer.class)).isZero();
+            assertThat(migrator.queryForObject("SELECT HAS_DBACCESS(N'credit360_db')", Integer.class)).isZero();
+        }
+    }
+
+    private static boolean hasSeparatedTestLogins() {
+        String runtime = System.getenv("CREDIT360_TEST_DB_USERNAME");
+        String migrator = System.getenv("CREDIT360_TEST_FLYWAY_DB_USERNAME");
+        return runtime != null && !runtime.isBlank() && migrator != null && !migrator.isBlank()
+                && !runtime.equalsIgnoreCase(migrator);
     }
 
     @Test

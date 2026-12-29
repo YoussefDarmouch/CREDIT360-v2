@@ -25,3 +25,21 @@ td button, .table-actions button { min-height: 2rem; }
 .workspace-content .panel table { font-size: 0.8125rem; }
 .workspace-content .panel th, .workspace-content .panel td { padding: 0.65rem 0.85rem; border-color: var(--border-default); }
 .workspace-content .panel th { background: var(--bg-surface-subtle); color: var(--text-secondary); }
+.sticky-actions-col {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  background: var(--bg-surface);
+  box-shadow: -6px 0 12px -8px rgba(15, 23, 42, 0.16);
+  text-align: right;
+  white-space: nowrap;
+}
+thead .sticky-actions-col,
+.workspace-content .panel thead .sticky-actions-col {
+  z-index: 3;
+  background: var(--bg-surface-subtle);
+}
+tbody tr:hover .sticky-actions-col,
+.workspace-content .panel tbody tr:hover .sticky-actions-col {
+  background: var(--bg-surface-subtle);
+}

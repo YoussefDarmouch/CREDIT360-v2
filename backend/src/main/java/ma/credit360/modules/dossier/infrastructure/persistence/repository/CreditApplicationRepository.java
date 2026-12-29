@@ -76,4 +76,7 @@ public interface CreditApplicationRepository extends JpaRepository<CreditApplica
     @Query("select a.statusCode as statusCode, count(a.id) as total from CreditApplicationEntity a "
             + "where a.createdByUserId=:userId group by a.statusCode")
     List<StatusCount> countsByStatus(@Param("userId") Long userId);
+
+    @Query("select a.statusCode as statusCode, count(a.id) as total from CreditApplicationEntity a group by a.statusCode")
+    List<StatusCount> countsByStatusAll();
 }
