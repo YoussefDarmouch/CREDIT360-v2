@@ -66,11 +66,20 @@ Les valeurs de connexion données dans `.env.example` sont des exemples locaux. 
 
 ## 4. Initialiser les comptes de démonstration
 
-Dans `.env`, gardez les quatre adresses `example.test` ou remplacez-les par des adresses fictives distinctes. Choisissez un mot de passe de démonstration local d’au moins 12 caractères, puis définissez :
+Dans `.env`, gardez ces quatre adresses synthétiques distinctes :
+
+| Rôle | Adresse de connexion |
+|---|---|
+| Conseiller | `conseiller@example.test` |
+| Analyste | `analyste@example.test` |
+| Responsable | `responsable@example.test` |
+| Administrateur | `administrateur@example.test` |
+
+Choisissez un mot de passe local d’au moins 12 caractères (72 octets UTF-8 au maximum) et placez-le uniquement dans `.env` :
 
 ```dotenv
 CREDIT360_ENABLE_DEMO_USERS=true
-CREDIT360_DEMO_PASSWORD=choisir-un-secret-local-d-au-moins-12-caracteres
+CREDIT360_DEMO_PASSWORD=<mot-de-passe-local-12-a-72-octets>
 ```
 
 Les autres champs `CREDIT360_DEMO_*` contiennent des identités synthétiques, sans données réelles. Dans PowerShell, depuis la racine extraite, démarrez une fois le backend avec le bootstrap :
@@ -79,7 +88,7 @@ Les autres champs `CREDIT360_DEMO_*` contiennent des identités synthétiques, s
 .\scripts\start-backend.ps1 -InitializeDemoAccounts
 ```
 
-Le bootstrap `local-demo-users` fonctionne seulement avec le profil `dev`, ne modifie pas un compte existant d’un autre rôle et refuse les adresses dupliquées ou les comptes inactifs. Il crée :
+Sur une base fraîche, le démarrage applique d’abord les migrations Flyway communes, qui créent les rôles et leur matrice de permissions, puis le bootstrap `local-demo-users` crée un utilisateur actif pour chaque rôle. Il fonctionne seulement avec le profil `dev`, ne modifie pas un compte existant et refuse les adresses dupliquées, inactives ou associées au mauvais rôle. Une relance avec les mêmes comptes et rôles ne crée pas de doublons. Les permissions sont celles de la matrice Flyway active; le bootstrap ne modifie pas cette matrice.
 
 | Rôle | Adresse de démonstration par défaut |
 |---|---|
@@ -88,7 +97,9 @@ Le bootstrap `local-demo-users` fonctionne seulement avec le profil `dev`, ne mo
 | Responsable | `responsable@example.test` |
 | Administrateur | `administrateur@example.test` |
 
-Le même mot de passe local est utilisé pour ces quatre comptes. Après leur création, arrêter le backend avec `Ctrl+C`, remettre `CREDIT360_ENABLE_DEMO_USERS=false` et vider `CREDIT360_DEMO_PASSWORD` dans `.env`. Pour les démarrages suivants, utiliser la commande normale ci-dessous. Ces comptes et données restent strictement réservés à la démonstration.
+Le même `CREDIT360_DEMO_PASSWORD` sert aux quatre comptes. Pour vérifier les connexions, laisser le backend lancé et ouvrir `http://localhost:4200`. Pour chacun des quatre rôles, saisir l’adresse exacte du tableau ci-dessus et le mot de passe défini dans `.env`; vérifier que la session s’ouvre et que le rôle affiché correspond à l’adresse. Se déconnecter avant de passer au compte suivant. Le backend renvoie aussi le rôle et les permissions effectives dans `POST /api/v1/auth/login` et `GET /api/v1/auth/me`.
+
+Après l’initialisation, arrêter le backend avec `Ctrl+C` et remettre `CREDIT360_ENABLE_DEMO_USERS=false`. Conserver le mot de passe dans le `.env` local non versionné pour pouvoir réutiliser ces comptes; ne jamais le copier dans GitHub, un ticket, une capture d’écran ou un document partagé. La commande `-InitializeDemoAccounts` force le profil local `dev`; elle est réservée à une base locale de démonstration et ne doit jamais être utilisée avec une base ou un environnement de production. Le profil `prod` refuse le bootstrap.
 
 ## 5. Démarrer l’application
 

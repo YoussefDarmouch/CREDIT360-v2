@@ -58,7 +58,7 @@ Le backend utilise Java 21, Spring Boot 3.5.16 et le Maven Wrapper fourni (`back
 
 ### Comptes de démonstration
 
-Aucun mot de passe ni compte de démonstration n’est livré en dur. Dans `.env`, conserver ou remplacer les quatre adresses synthétiques `CREDIT360_DEMO_*_EMAIL`, définir un mot de passe local de 12 à 72 octets, puis activer temporairement `CREDIT360_ENABLE_DEMO_USERS=true`. Exécuter `.\scripts\start-backend.ps1 -InitializeDemoAccounts` une fois. Le bootstrap crée les rôles conseiller, analyste, responsable et administrateur uniquement sous le profil `dev`; il refuse les adresses répétées et ne réattribue pas les comptes existants. Après la création, arrêter le backend, remettre le paramètre à `false`, effacer `CREDIT360_DEMO_PASSWORD`, puis démarrer avec la commande normale.
+Aucun mot de passe ni compte de démonstration n’est livré en dur. Dans `.env`, conserver les adresses synthétiques par défaut (`conseiller@example.test`, `analyste@example.test`, `responsable@example.test`, `administrateur@example.test`), définir un mot de passe local de 12 à 72 octets, puis activer temporairement `CREDIT360_ENABLE_DEMO_USERS=true`. Exécuter `.\scripts\start-backend.ps1 -InitializeDemoAccounts` une fois sur une base locale. Le bootstrap crée les rôles conseiller, analyste, responsable et administrateur uniquement sous le profil `dev`; il refuse les adresses répétées et ne réattribue pas les comptes existants. Après la création, arrêter le backend et remettre le paramètre à `false`. Conserver le mot de passe uniquement dans le `.env` local non versionné pour pouvoir se connecter aux quatre comptes; ne jamais le publier ni le committer.
 
 Les instructions détaillées (SQL Server, configuration, OTP local) sont dans [INSTALLATION.md](INSTALLATION.md).
 
