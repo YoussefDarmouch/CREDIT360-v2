@@ -7,12 +7,13 @@ import { AuthService } from '../../core/auth/auth.service';
 import { ContractRecord, CreditLifecycleApiService, OtpChallenge, SignatureStatus } from '../../core/services/credit-lifecycle-api.service';
 import { ConfirmDialogComponent, ModalFormComponent } from '../../shared/ui/ui-dialog.component';
 import { OtpInputComponent, SignatureStepItem, SignatureStepperComponent } from '../../shared/ui/ui-otp-input.component';
+import { DemoOtpCommandComponent } from '../../shared/ui/demo-otp-command.component';
 import { ToastComponent } from '../../shared/ui/ui-primitives.component';
 
 @Component({
   selector: 'c360-dossier-contract-signatures',
   standalone: true,
-  imports: [DecimalPipe, FormsModule, ToastComponent, ConfirmDialogComponent, ModalFormComponent, OtpInputComponent, SignatureStepperComponent],
+  imports: [DecimalPipe, FormsModule, ToastComponent, ConfirmDialogComponent, ModalFormComponent, OtpInputComponent, SignatureStepperComponent, DemoOtpCommandComponent],
   template: `
     @if (available) {
       <section class="panel lifecycle" id="dossier-contract">
@@ -140,8 +141,8 @@ import { ToastComponent } from '../../shared/ui/ui-primitives.component';
                 @if (challenge.deliveryMode === 'LOCAL_OUTBOX') {
                   <p class="notice success">
                     Code déposé dans la boîte locale sécurisée. Récupération unique :
-                    <code>.\infrastructure\sqlserver\Get-Credit360DemoOtp.ps1 -ChallengeId {{ challenge.challengeId }}</code>
                   </p>
+                  <c360-demo-otp-command [challengeId]="challenge.challengeId" [authorizedInternalUser]="canShowDemoOtpCommand" />
                 }
 
                 @if (challengeSigner === 'CLIENT') {
@@ -311,6 +312,7 @@ export class DossierContractSignaturesComponent implements OnInit, OnChanges, On
   }
   get canGenerate(): boolean { return this.auth.user?.role === 'conseiller' && this.auth.hasPermission('UC-034'); }
   get canIssueOtp(): boolean { return ['conseiller', 'responsable'].includes(this.auth.user?.role ?? '') && this.auth.hasPermission('UC-035'); }
+  get canShowDemoOtpCommand(): boolean { return this.canIssueOtp; }
   get canConfirmStaffSignature(): boolean { return ['conseiller', 'responsable'].includes(this.auth.user?.role ?? '') && this.auth.hasPermission('UC-036'); }
   get canPutInPlace(): boolean { return ['responsable', 'administrateur'].includes(this.auth.user?.role ?? '') && this.auth.hasPermission('UC-037'); }
 
