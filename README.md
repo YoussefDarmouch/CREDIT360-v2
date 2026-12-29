@@ -34,3 +34,34 @@ Voir [docs/07-architecture.md](docs/07-architecture.md), [docs/04-donnees.md](do
 Le catalogue `DEMO_*` est chargé par la migration Flyway V011 uniquement avec les profils `dev` et `test` (`classpath:db/demo-migration`). Le profil `prod` utilise exclusivement `classpath:db/migration`; V011 est réservé à ce seed et les prochaines migrations communes commenceront à V012. Ces produits et exigences sont des fixtures de démonstration PFE, pas des conditions officielles.
 
 Le MPD SQL Server, le dictionnaire physique et les arbitrages de la PHASE 02 sont documentés dans [docs/04-modele-physique.md](docs/04-modele-physique.md). Les migrations Flyway de cette phase ne sont exécutées que sur credit360_test avant toute validation humaine distincte de leur application sur credit360_db.
+
+## Installation locale sous Windows
+
+CRÉDIT 360° V2 utilise **Microsoft SQL Server uniquement**. MySQL, PostgreSQL, H2, Docker et Testcontainers ne sont pas pris en charge.
+
+### Prérequis
+
+- Windows 10/11 et PowerShell 5.1 ou PowerShell 7.
+- JDK 21 avec `JAVA_HOME` configuré.
+- Node.js 22 LTS et npm.
+- Microsoft SQL Server 2019 ou 2022 (Express convient à la démonstration).
+
+### Installation et démarrage
+
+1. Cloner le dépôt GitHub privé et ouvrir PowerShell à sa racine.
+2. Exécuter `Set-ExecutionPolicy -Scope Process Bypass`, puis `.\scripts\setup.ps1`. Le script crée `.env` depuis `.env.example` s’il n’existe pas et exécute `npm ci`.
+3. Vérifier/créer `credit360_db` et `credit360_test` avec les scripts décrits dans [la procédure SQL Server](docs/LOCAL-SETUP-SQLSERVER.md). Renseigner dans `.env` les identifiants runtime SQL et `CREDIT360_JWT_SECRET_BASE64`; ne jamais partager ce fichier.
+4. Initialiser les comptes de démonstration comme décrit ci-dessous, puis lancer `.\scripts\start-backend.ps1`.
+5. Dans une autre fenêtre PowerShell, lancer `.\scripts\start-frontend.ps1`, puis ouvrir `http://localhost:4200`.
+
+Le backend utilise Java 21, Spring Boot 3.5.16 et le Maven Wrapper fourni (`backend\mvnw.cmd`). Le frontend utilise Angular 21.2; `frontend\package-lock.json` fixe ses dépendances. Flyway applique les migrations communes et le seed catalogue `V011` seulement avec les profils `dev` et `test`. Le profil `prod` ne charge pas le seed de démonstration.
+
+### Comptes de démonstration
+
+Aucun mot de passe ni compte de démonstration n’est livré en dur. Dans `.env`, conserver ou remplacer les quatre adresses synthétiques `CREDIT360_DEMO_*_EMAIL`, définir un mot de passe local de 12 à 72 octets, puis activer temporairement `CREDIT360_ENABLE_DEMO_USERS=true`. Exécuter `.\scripts\start-backend.ps1 -InitializeDemoAccounts` une fois. Le bootstrap crée les rôles conseiller, analyste, responsable et administrateur uniquement sous le profil `dev`; il refuse les adresses répétées et ne réattribue pas les comptes existants. Après la création, arrêter le backend, remettre le paramètre à `false`, effacer `CREDIT360_DEMO_PASSWORD`, puis démarrer avec la commande normale.
+
+Les instructions détaillées (SQL Server, configuration, OTP local) sont dans [INSTALLATION.md](INSTALLATION.md).
+
+### OTP de démonstration
+
+Pour la boîte locale, activer `CREDIT360_SIGNATURES_DEMO_MODE=true` dans `.env`. Après une demande de signature, récupérer le `challengeId`, puis exécuter `.\scripts\Get-Credit360DemoOtp.ps1 -ChallengeId '<GUID>'`. Le script de dépôt reste à `infrastructure\sqlserver\Get-Credit360DemoOtp.ps1`; le wrapper vérifié ci-dessus le délègue à ce chemin. Le code est consommé en une seule lecture. Ne pas partager le dossier outbox ni sa clé locale.

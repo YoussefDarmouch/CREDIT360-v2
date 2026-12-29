@@ -18,6 +18,11 @@
 *.crt
 
 # Sensitive customer files and local OTP artifacts
+**/private-documents/
+**/private-docs/
+**/confidential/
+**/confidentiel/
+**/personal-data/
 **/uploads/
 **/stored-files/
 **/client-documents/
@@ -63,6 +68,11 @@ replay_pid*.log
 *.err
 **/logs/
 **/*compilation-errors*.txt
+*.zip
+*.7z
+*.rar
+*.tar
+*.gz
 
 # Angular / Node
 **/node_modules/
