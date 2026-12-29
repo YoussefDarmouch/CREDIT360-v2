@@ -93,7 +93,7 @@ public class LocalAccountBootstrap implements ApplicationRunner {
         if (pending.isEmpty()) return;
         String password = requiredPassword("CREDIT360_DEMO_PASSWORD");
         for (PreparedDemoAccount account : pending) {
-            users.save(new UserEntity(localPerson("CREDIT360_DEMO_" + account.roleCode(), account.email()),
+            users.save(new UserEntity(demoPerson(account.roleCode(), account.email()),
                     passwordEncoder.encode(password), account.role()));
         }
     }
@@ -111,12 +111,35 @@ public class LocalAccountBootstrap implements ApplicationRunner {
         return value.trim();
     }
 
+    private String optionalEnvironmentOrDefault(String name, String defaultValue) {
+        String value = environment.getProperty(name);
+        return (value == null || value.isBlank()) ? defaultValue : value.trim();
+    }
+
     private PersonEntity localPerson(String prefix, String email) {
         return new PersonEntity(requiredEnvironment(prefix + "_FIRST_NAME"),
                 requiredEnvironment(prefix + "_LAST_NAME"),
                 requiredEnvironment(prefix + "_REGISTRATION"), email,
                 environment.getProperty(prefix + "_PHONE"),
                 requiredEnvironment(prefix + "_FUNCTION"));
+    }
+
+    private PersonEntity demoPerson(String roleCode, String email) {
+        String prefix = "CREDIT360_DEMO_" + roleCode;
+        String roleLabel = switch (roleCode) {
+            case "CONSEILLER" -> "Conseiller";
+            case "ANALYSTE" -> "Analyste";
+            case "RESPONSABLE" -> "Responsable";
+            case "ADMINISTRATEUR" -> "Administrateur";
+            default -> roleCode;
+        };
+        return new PersonEntity(
+                optionalEnvironmentOrDefault(prefix + "_FIRST_NAME", "Demo"),
+                optionalEnvironmentOrDefault(prefix + "_LAST_NAME", roleLabel),
+                optionalEnvironmentOrDefault(prefix + "_REGISTRATION", "DEMO-" + roleCode + "-001"),
+                email,
+                environment.getProperty(prefix + "_PHONE"),
+                optionalEnvironmentOrDefault(prefix + "_FUNCTION", roleLabel + " de demonstration"));
     }
 
     private String requiredPassword(String name) {

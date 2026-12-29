@@ -115,6 +115,23 @@ class LocalAccountBootstrapTest {
     }
 
     @Test
+    void usesDefaultDemoPersonMetadataWhenOptionalProfileFieldsAreMissing() {
+        MockEnvironment minimalEnv = new MockEnvironment();
+        minimalEnv.setActiveProfiles("dev", "local-demo-users");
+        minimalEnv.setProperty("CREDIT360_ENABLE_DEMO_USERS", "true");
+        minimalEnv.setProperty("CREDIT360_DEMO_PASSWORD", DEMO_PASSWORD);
+        ACCOUNTS.forEach((role, email) -> minimalEnv.setProperty("CREDIT360_DEMO_" + role + "_EMAIL", email));
+
+        LocalAccountBootstrap minimalBootstrap = new LocalAccountBootstrap(
+                minimalEnv, users, roles, passwordEncoder, mock(AuditService.class));
+
+        minimalBootstrap.run(mock(ApplicationArguments.class));
+
+        assertThat(inMemoryUsers).hasSize(4);
+        verify(users, times(4)).save(any(UserEntity.class));
+    }
+
+    @Test
     void runsDemoBootstrapInNonWebContextWithoutHttpSecurity() {
         String password = UUID.randomUUID().toString().replace("-", "") + "!";
         ApplicationContextRunner contextRunner = new ApplicationContextRunner()
